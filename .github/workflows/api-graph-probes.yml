@@ -19,7 +19,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Pack the candidate
-        run: dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release -o "$RUNNER_TEMP/feed" -p:PackageVersion=1.0.0-probe.${{ github.run_id }}
+        run: dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release -o "$RUNNER_TEMP/feed"
       - uses: actions/checkout@v7
         with:
           repository: tactical-heroes/api
@@ -32,7 +32,8 @@ jobs:
           mv consumer "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
           git rev-parse HEAD
-          version=1.0.0-probe.${{ github.run_id }}
+          version=$(basename "$RUNNER_TEMP"/feed/*.nupkg .nupkg)
+          version=${version#PANiXiDA.Core.ArchitectureTests.}
           sed -i "/Include=\"PANiXiDA.Core.ArchitectureTests\"/s/Version=\"[^\"]*\"/Version=\"$version\"/" Directory.Packages.props
           project=tests/PANiXiDA.TacticalHeroes.ArchitectureTests/PANiXiDA.TacticalHeroes.ArchitectureTests.csproj
           dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
@@ -110,7 +111,12 @@ jobs:
           remove(infra,domain)
           ref(ET.parse(infra),app)
           ref(ET.parse(app),domain)
+          props = root / "Directory.Build.props"
+          saved = props.read_bytes()
+          props.write_text(props.read_text().replace("<DisableTransitiveProjectReferences>true", "<DisableTransitiveProjectReferences>false"))
+          subprocess.run(["dotnet","build",str(infra),"-v:q","--no-restore"],check=True)
           check("domain-only-via-application",graph,[missing(infra,domain)])
+          props.write_bytes(saved)
           infra.write_bytes(before[infra])
           doc=ET.parse(infra)
           ref(doc,app).set("Include",os.path.relpath(foreign,infra.parent))

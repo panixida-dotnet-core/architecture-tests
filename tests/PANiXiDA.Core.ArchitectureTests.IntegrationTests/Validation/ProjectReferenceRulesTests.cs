@@ -26,6 +26,22 @@ public sealed class ProjectReferenceRulesTests
         error.Message.ShouldBe($"App.Orders.{source} must directly reference App.Orders.{target}.");
     }
 
+    [Fact(DisplayName = "A same-named project outside the module cannot supply a required edge")]
+    public void Validate_WithSameNameAtDifferentPath_RejectsTheSubstitute()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        var source = repository.ProjectFile("Orders.Presentation");
+        var target = Path.Combine(repository.Root, "App.Orders.Application.csproj");
+        File.WriteAllText(target, "<Project />");
+        var project = XDocument.Load(source);
+        project.Descendants("ProjectReference").Single().SetAttributeValue("Include", target);
+        project.Save(source);
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldContain("App.Orders.Presentation must directly reference App.Orders.Application.");
+    }
+
     [Fact(DisplayName = "A different module cannot replace a required reference to the module's own layer")]
     public void Validate_WithForeignApplication_ReportsMissingAndForbiddenTargets()
     {

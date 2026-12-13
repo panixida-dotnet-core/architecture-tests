@@ -12,11 +12,11 @@ public sealed class ModuleRulesTests
     public async Task Validate_WithExcludedLayer_ReportsItsProjectAndSolution(bool template, string format, string layer)
     {
         using var repository = new SampleRepository("Shop", template);
-        await repository.BuildAsync();
         var solution = $"Shop.{format}";
         await DotNet.RunAsync(repository.Root, "new", "sln", "--name", "Shop", "--format", format);
         var projects = Directory.GetFiles(Path.Combine(repository.Root, "src"), "*.csproj", SearchOption.AllDirectories);
-        await DotNet.RunAsync(repository.Root, ["sln", solution, "add", .. projects]);
+        await DotNet.RunAsync(repository.Root, ["sln", solution, "add", "--in-root", .. projects]);
+        await repository.BuildAsync();
 
         repository.Discover().Validate(ArchitectureRule.ModuleCompleteness).ShouldBeTrue();
         var project = repository.ProjectFile($"Orders.{layer}");
