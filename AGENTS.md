@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This repository contains the PANiXiDA.Core.ArchitectureTests NuGet package.
+This repository is a reference template for PANiXiDA .NET NuGet packages.
 The goal is to keep package structure, CI, versioning, tests, documentation, and release flow consistent across repositories.
 
 ## Repository layout
