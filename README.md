@@ -89,8 +89,9 @@ It activates for C# test builds referencing `xunit.v3` or `xunit.v3.mtp-v2`, ski
 and copies one generated class into the intermediate directory. The SDK emits discovery settings as assembly metadata.
 Keep SDK assembly info generation enabled. The source tree and test binaries must be available when running tests.
 
-Standard API and template projects already reference production projects. For projects outside that reference set,
-the target restores and builds the missing inputs and copies their assemblies into the test output.
+The target uses the production assemblies copied by ordinary project references. It restores and builds
+unreferenced projects and projects referenced with `ReferenceOutputAssembly="false"` or `Private="false"`,
+then copies their assemblies into the test output for inspection.
 The checks read metadata directly from the compiled files, so a host's runtime dependencies do not have to be
 installed in the test project. The target does not edit project files or the solution. For this fallback, place `Directory.Build.props` at the repository
 root, use `tests/<project>`, or specify `ArchitectureTestsRoot` explicitly.

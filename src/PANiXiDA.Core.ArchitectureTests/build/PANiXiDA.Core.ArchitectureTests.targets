@@ -28,7 +28,9 @@
     <ItemGroup>
       <_ArchitectureProject Include="$(_ArchitectureRoot)/src/**/*.csproj"
                             Exclude="$(_ArchitectureRoot)/src/**/obj/**;$(_ArchitectureRoot)/src/**/bin/**;$(_ArchitectureRoot)/src/**/*Tests.csproj" />
-      <_ArchitectureProject Remove="@(ProjectReference)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+      <_ArchitectureCopiedReference Include="@(ProjectReference)"
+                                    Condition="'%(ProjectReference.ReferenceOutputAssembly)' != 'false' and '%(ProjectReference.Private)' != 'false'" />
+      <_ArchitectureProject Remove="@(_ArchitectureCopiedReference)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
       <_ArchitectureProject Remove="$(MSBuildProjectFullPath)" />
     </ItemGroup>
     <MSBuild Projects="@(_ArchitectureProject)" Targets="Restore" />
