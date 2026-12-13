@@ -1,0 +1,159 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using PANiXiDA.Core.ArchitectureTests.IntegrationTests.Fixtures;
+
+namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Build;
+
+public sealed class ArchitectureChecksTests
+{
+    private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
+    private const string Solution = PackageId + ".slnx";
+    private const string GeneratedFile = "PANiXiDA.ArchitectureChecks.g.cs";
+    private const string Project = "Checks.csproj";
+    private const string PackageVersions = "Directory.Packages.props";
+    private const string NuGetSource = "https://api.nuget.org/v3/index.json";
+
+    [Fact(DisplayName = "A real package reference registers fourteen checks once without project references or a solution")]
+    public async Task PackageReference_WithAnExistingTestProject_SupportsCleanAndRepeatedBuilds()
+    {
+        using var repository = new SampleRepository("Consumer");
+        AddExternalBaseType(repository);
+        var feed = Path.Combine(repository.Root, "feed");
+        var package = await PackAsync(feed);
+        var version = InspectPackage(package);
+        await CheckConsumerAsync(repository, feed, version);
+        Directory.GetFiles(repository.Tests, "Microsoft.Extensions.Hosting.Abstractions.dll", SearchOption.AllDirectories).ShouldBeEmpty();
+
+        var production = Directory.CreateDirectory(Path.Combine(repository.Root, "tool")).FullName;
+        File.WriteAllText(Path.Combine(production, "Tool.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="{PackageId}" Version="{version}" />
+              </ItemGroup>
+            </Project>
+            """);
+        await DotNet.RunAsync(production, "build", "--source", feed, "--source", NuGetSource);
+        Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A test project using only xunit.v3.mtp-v2 does not register architecture checks")]
+    public async Task PackageReference_WithoutDirectXunitV3Reference_SkipsGeneration()
+    {
+        using var repository = new SampleRepository("Consumer");
+        var feed = Path.Combine(repository.Root, "feed");
+        var version = InspectPackage(await PackAsync(feed));
+        File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <IsTestProject>true</IsTestProject>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.0" />
+                <PackageReference Include="{PackageId}" Version="{version}" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        await DotNet.RunAsync(repository.Tests, "build", "--source", feed, "--source", NuGetSource);
+
+        Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Architecture checks can read Host when a project reference disables copying its output")]
+    [InlineData("ReferenceOutputAssembly")]
+    [InlineData("Private")]
+    public async Task PackageReference_WithNonCopyingHostReference_CopiesHostAssembly(string metadata)
+    {
+        using var repository = new SampleRepository("Consumer");
+        var feed = Path.Combine(repository.Root, "feed");
+        var version = InspectPackage(await PackAsync(feed));
+        var host = Directory.GetFiles(repository.Host, "*.csproj").Single();
+        var reference = new XElement("ProjectReference",
+            new XAttribute("Include", Path.GetRelativePath(repository.Tests, host)),
+            new XAttribute(metadata, false));
+
+        await CheckConsumerAsync(repository, feed, version, reference);
+    }
+
+    private static async Task CheckConsumerAsync(SampleRepository repository, string feed, string version, XElement? reference = null)
+    {
+        File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="xunit.v3" />
+                <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+                <PackageReference Include="{PackageId}" VersionOverride="{version}" PrivateAssets="all" />
+                {reference}
+              </ItemGroup>
+            </Project>
+            """);
+        File.Copy(Path.Combine(FindRoot(), PackageVersions), Path.Combine(repository.Tests, PackageVersions));
+
+        await DotNet.RunAsync(repository.Tests, "restore", "--source", feed, "--source", NuGetSource);
+        await DotNet.RunAsync(repository.Tests, "build", "--no-restore");
+        await DotNet.RunAsync(repository.Tests, "build", "--no-restore");
+        var nested = Directory.CreateDirectory(Path.Combine(repository.Tests, "nested")).FullName;
+        await DotNet.RunAsync(nested, "test", "--project", Path.Combine(repository.Tests, Project), "--no-build",
+            "--results-directory", nested, "--report-trx", "--report-trx-filename", "tests.trx");
+
+        Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
+        var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
+            .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
+        results.Length.ShouldBe(14);
+        results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(14);
+        results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
+    }
+
+    private static void AddExternalBaseType(SampleRepository repository)
+    {
+        var project = Directory.GetFiles(repository.Host, "*.csproj").Single();
+        var xml = XDocument.Load(project);
+        xml.Root!.Add(new XElement("ItemGroup",
+            new XElement("PackageReference", new XAttribute("Include", "Microsoft.Extensions.Hosting.Abstractions"),
+                new XAttribute("Version", "10.0.0"))));
+        xml.Save(project);
+        File.WriteAllText(Path.Combine(repository.Host, "Configurations", "Modules", "OrdersModuleConfiguration.cs"), """
+            namespace Consumer.Host.Configurations.Modules;
+            public abstract class OrdersModuleConfiguration : Microsoft.Extensions.Hosting.BackgroundService;
+            """);
+    }
+
+    private static async Task<string> PackAsync(string feed)
+    {
+        var version = $"1.0.0-test.{Guid.NewGuid():N}";
+        await DotNet.RunAsync(FindRoot(), "pack", Solution,
+            "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
+        return Directory.GetFiles(feed, "*.nupkg").Single();
+    }
+
+    private static string InspectPackage(string package)
+    {
+        using var archive = ZipFile.OpenRead(package);
+        archive.GetEntry($"build/{PackageId}.targets").ShouldNotBeNull();
+        archive.GetEntry("build/ArchitectureChecks.cs.txt").ShouldNotBeNull();
+        archive.GetEntry($"build/{PackageId}.props").ShouldBeNull();
+        archive.GetEntry($"lib/net10.0/{PackageId}.dll").ShouldNotBeNull();
+        archive.GetEntry("icon.png").ShouldNotBeNull();
+        archive.GetEntry("README.md").ShouldNotBeNull();
+        using var stream = archive.GetEntry($"{PackageId}.nuspec")!.Open();
+        var metadata = XDocument.Load(stream);
+        return metadata.Descendants().Single(element => element.Name.LocalName == "version").Value;
+    }
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, Solution)))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException(PackageId);
+    }
+}
