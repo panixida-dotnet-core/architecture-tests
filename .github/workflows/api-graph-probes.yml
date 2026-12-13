@@ -114,8 +114,17 @@ jobs:
           props = root / "Directory.Build.props"
           saved = props.read_bytes()
           props.write_text(props.read_text().replace("<DisableTransitiveProjectReferences>true", "<DisableTransitiveProjectReferences>false"))
-          subprocess.run(["dotnet","build",str(infra),"-v:q","--no-restore"],check=True)
+          subprocess.run(["dotnet","build",str(infra),"-v:q","--force"],check=True)
           check("domain-only-via-application",graph,[missing(infra,domain)])
+          infra.write_bytes(before[infra])
+          bridge = root / "bridge/Bridge.csproj"
+          bridge.parent.mkdir()
+          bridge.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="{os.path.relpath(app,bridge.parent)}" /></ItemGroup></Project>')
+          doc=ET.parse(infra)
+          ref(doc,app).set("Include",os.path.relpath(bridge,infra.parent))
+          doc.write(infra)
+          subprocess.run(["dotnet","build",str(infra),"-v:q","--force"],check=True)
+          check("application-only-via-bridge",graph,[missing(infra,app)])
           props.write_bytes(saved)
           infra.write_bytes(before[infra])
           doc=ET.parse(infra)
@@ -135,4 +144,22 @@ jobs:
           check("excluded-infrastructure-file-and-dll-present",complete,[infra.name,solution.name,"missing from solution"])
           solution.write_bytes(original)
           check("restored")
+          PY
+  coverage:
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dotnet-coverage-sonarqube
+          github-token: ${{ github.token }}
+          run-id: 49151426356
+      - run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for f in ET.parse("SonarQube.xml").iter("file"):
+              for line in f:
+                  if line.get("branchesToCover") != line.get("coveredBranches"):
+                      print(f.get("path"),line.attrib)
           PY
