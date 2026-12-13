@@ -26,12 +26,12 @@ public sealed class DirectProjectReferencesTests
                 </Project>
                 """);
 
-            var references = DirectProjectReferences.Read(project, "Release");
+            var references = DirectProjectReferences.Read(project, "Release").Single().Paths;
 
             references.ShouldBe([Path.Combine(root.FullName, "Sub", "Orders.Domain.csproj")]);
-            var defaults = DirectProjectReferences.Read(project, string.Empty);
+            var defaults = DirectProjectReferences.Read(project, string.Empty).Single().Paths;
             defaults.ShouldContain(Path.Combine(root.FullName, "Orders.Application.csproj"));
-            DirectProjectReferences.Read(project, "Debug").ShouldBe(defaults);
+            DirectProjectReferences.Read(project, "Debug").Single().Paths.ShouldBe(defaults);
         }
         finally
         {

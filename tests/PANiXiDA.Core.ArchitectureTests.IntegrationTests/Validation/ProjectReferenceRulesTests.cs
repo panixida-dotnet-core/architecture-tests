@@ -22,6 +22,27 @@ public sealed class ProjectReferenceRulesTests
         error.Message.ShouldBe($"App.Orders.{source} must directly reference App.Orders.{target}.");
     }
 
+    [Fact(DisplayName = "Every inner target framework must supply its own required references")]
+    public void Validate_WithFrameworkConditions_IdentifiesTheMissingInnerReference()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        var path = repository.ProjectFile("Orders.Application");
+        var project = XDocument.Load(path);
+        project.Root!.AddFirst(new XElement("PropertyGroup",
+            new XElement("TargetFramework", string.Empty),
+            new XElement("TargetFrameworks", "net9.0;net10.0")));
+        var reference = project.Descendants("ProjectReference").Single();
+        reference.SetAttributeValue("Condition", "'$(TargetFramework)' != ''");
+        project.Save(path);
+
+        repository.Discover().Validate(ArchitectureRule.ModuleReferences).ShouldBeTrue();
+
+        reference.SetAttributeValue("Condition", "'$(TargetFramework)' == 'net10.0'");
+        project.Save(path);
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+        error.Message.ShouldBe("App.Orders.Application must directly reference App.Orders.Domain for net9.0.");
+    }
+
     [Fact(DisplayName = "A successful build with a transitive Domain dependency still needs a direct Infrastructure reference")]
     public async Task Validate_WithTransitiveCompilerReference_FailsDespiteSuccessfulBuild()
     {

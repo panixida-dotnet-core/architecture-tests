@@ -68,7 +68,7 @@ Only Infrastructure, Presentation, and Host can reference Contracts projects dir
 
 ArchUnitNET checks compiled types. The package verifies assembly references before reporting a violation because generated types can share a name across assemblies. The isolation check also uses these references to detect dependencies on another module's internal layers.
 
-To check required references, the suite runs `dotnet msbuild -getItem:ProjectReference` on each Application, Infrastructure, and Presentation project in the test build configuration. MSBuild evaluates the items without running build targets. The resolved path must match the module's own project. A transitive dependency, an inactive item, or a build-only reference with `ReferenceOutputAssembly="false"` cannot satisfy the rule.
+To check required references, the suite runs `dotnet msbuild -getItem:ProjectReference` on each Application, Infrastructure, and Presentation project in the test build configuration. MSBuild evaluates the items without running build targets. For projects with multiple target frameworks, the check runs for each declared framework and names any framework missing a reference. The resolved path must match the module's own project. A transitive dependency, an inactive item, or a build-only reference with `ReferenceOutputAssembly="false"` cannot satisfy the rule.
 
 The checks for forbidden references still read literal `ProjectReference Include` paths from production `.csproj` files, including unused and conditional references. Paths are relative to the declaring project. Both slash styles and semicolon-separated lists work. These checks do not expand imports, properties, globs, or transitive references.
 

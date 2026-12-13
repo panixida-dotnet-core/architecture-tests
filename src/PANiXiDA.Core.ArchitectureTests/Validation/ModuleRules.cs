@@ -16,12 +16,10 @@ internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string
         }
 
         var paths = SolutionProjects.Read(solution);
-        foreach (var project in catalog.ModuleProjects)
+        var missing = catalog.ModuleProjects.FirstOrDefault(project => !project.IsListedIn(paths));
+        if (missing != null)
         {
-            if (!project.IsListedIn(paths))
-            {
-                throw new InvalidOperationException($"Required project '{project.FilePath}' is missing from solution '{solution}'.");
-            }
+            throw new InvalidOperationException($"Required project '{missing.FilePath}' is missing from solution '{solution}'.");
         }
     }
 

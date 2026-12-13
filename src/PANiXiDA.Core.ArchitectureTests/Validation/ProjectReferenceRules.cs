@@ -42,10 +42,13 @@ internal sealed class ProjectReferenceRules(ProjectCatalog catalog, string confi
             return [];
         }
 
-        var paths = DirectProjectReferences.Read(source.FilePath, configuration);
-        return required.Select(layer => catalog.Require($"{source.Prefix}.{layer}"))
-            .Where(target => !target.IsListedIn(paths))
-            .Select(target => $"{source.Name} must directly reference {target.Name}.");
+        var targets = required.Select(layer => catalog.Require($"{source.Prefix}.{layer}")).ToArray();
+        return DirectProjectReferences.Read(source.FilePath, configuration).SelectMany(references =>
+        {
+            var context = references.Framework.Length == 0 ? string.Empty : $" for {references.Framework}";
+            return targets.Where(target => !target.IsListedIn(references.Paths))
+                .Select(target => $"{source.Name} must directly reference {target.Name}{context}.");
+        });
     }
 
     private static IEnumerable<string> ForbiddenReferences(IEnumerable<ProductionProject> projects, Func<ProductionProject, string, bool> allowed)
