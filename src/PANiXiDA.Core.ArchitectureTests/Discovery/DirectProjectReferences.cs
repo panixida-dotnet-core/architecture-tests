@@ -15,13 +15,13 @@ internal sealed record DirectProjectReferences(string Framework, string[] Paths)
 
     internal static DirectProjectReferences[] Read(string projectFile, string configuration)
     {
-        var arguments = new List<string> { "-getItem:" + Reference, "-getProperty:" + Frameworks };
+        List<string> arguments = ["-getItem:" + Reference, "-getProperty:" + Frameworks];
         if (configuration.Length > 0)
         {
             arguments.Add($"-property:Configuration={configuration}");
         }
 
-        using var result = JsonDocument.Parse(SdkQuery.Run(projectFile, BuildCommand, arguments.ToArray()));
+        using var result = JsonDocument.Parse(SdkQuery.Run(projectFile, BuildCommand, [.. arguments]));
         var frameworks = result.RootElement.GetProperty(Properties).GetProperty(Frameworks).GetString()!
             .Split(FrameworkSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (frameworks.Length == 0)
@@ -29,20 +29,21 @@ internal sealed record DirectProjectReferences(string Framework, string[] Paths)
             return [new DirectProjectReferences(string.Empty, ReadPaths(result))];
         }
 
-        return frameworks.Select(framework =>
+        return [.. frameworks.Select(ReadFramework)];
+
+        DirectProjectReferences ReadFramework(string framework)
         {
             var output = SdkQuery.Run(projectFile, BuildCommand, [.. arguments, $"-property:TargetFramework={framework}"]);
             using var inner = JsonDocument.Parse(output);
             return new DirectProjectReferences(framework, ReadPaths(inner));
-        }).ToArray();
+        }
     }
 
     private static string[] ReadPaths(JsonDocument result)
     {
-        return result.RootElement.GetProperty(Items).GetProperty(Reference).EnumerateArray()
+        return [.. result.RootElement.GetProperty(Items).GetProperty(Reference).EnumerateArray()
             .Where(ReferencesAssembly)
-            .Select(item => item.GetProperty(FullPath).GetString()!)
-            .ToArray();
+            .Select(item => item.GetProperty(FullPath).GetString()!)];
     }
 
     private static bool ReferencesAssembly(JsonElement item)

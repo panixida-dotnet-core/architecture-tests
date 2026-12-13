@@ -122,7 +122,7 @@ internal sealed class SampleRepository : IDisposable
     {
         var directory = ProjectDirectory($"{module}.{layer}");
         var references = dependencies.Select(target => Path.GetRelativePath(directory, ProjectFile($"{module}.{target}")));
-        CreateProject(directory, $"{_product}.{module}.{layer}", references.ToArray());
+        CreateProject(directory, $"{_product}.{module}.{layer}", [.. references]);
     }
 
     private static void CreateProject(string directory, string name, params string[] references)

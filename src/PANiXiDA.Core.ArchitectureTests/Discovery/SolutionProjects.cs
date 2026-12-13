@@ -27,10 +27,9 @@ internal static class SolutionProjects
     internal static string[] Read(string solution)
     {
         var directory = Path.GetDirectoryName(solution)!;
-        return SdkQuery.Run(solution, SolutionCommand, ListCommand)
+        return [.. SdkQuery.Run(solution, SolutionCommand, ListCommand)
             .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.EndsWith(ProjectExtension, StringComparison.OrdinalIgnoreCase))
-            .Select(line => Path.GetFullPath(line.Replace('\\', '/'), directory))
-            .ToArray();
+            .Select(line => Path.GetFullPath(line.Replace('\\', '/'), directory))];
     }
 }
