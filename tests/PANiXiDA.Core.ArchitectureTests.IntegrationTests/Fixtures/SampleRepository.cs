@@ -53,9 +53,10 @@ internal sealed class SampleRepository : IDisposable
 
     internal void AddDependency(string source, string target)
     {
-        var directory = ProjectDirectory(source);
         var name = $"{_product}.{source}";
-        CreateProject(directory, name, $"../{_product}.{target}/{_product}.{target}.csproj");
+        var directory = source == "Common" ? Path.Combine(Root, "src", name) : ProjectDirectory(source);
+        var referencedProject = Path.Combine(ProjectDirectory(target), $"{_product}.{target}{ProjectSuffix}");
+        CreateProject(directory, name, Path.GetRelativePath(directory, referencedProject));
         File.WriteAllText(Path.Combine(directory, "Dependency.cs"), $$"""
             namespace {{name}};
             public sealed class Dependency { public {{_product}}.{{target}}.Marker Value { get; set; } }

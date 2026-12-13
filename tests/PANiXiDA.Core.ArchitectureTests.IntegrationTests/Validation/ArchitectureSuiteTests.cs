@@ -39,7 +39,11 @@ public sealed class ArchitectureSuiteTests
     {
         using var repository = new SampleRepository("Forbidden");
         repository.AddDependency("Orders.Domain", "Shipping.Contracts");
-        repository.AddDependency("Orders.Application", "Shipping.Domain");
+        repository.AddDependency("Orders.Application", "Shipping.Infrastructure");
+        repository.AddDependency("Orders.Infrastructure", "Shipping.Presentation");
+        repository.AddDependency("Orders.Presentation", "Shipping.Domain");
+        repository.AddDependency("Orders.Contracts", "Shipping.Domain");
+        repository.AddDependency("Common", "Shipping.Contracts");
         File.WriteAllText(Path.Combine(repository.Host, "Configurations", "Modules", "OrdersModuleConfiguration.cs"), "");
         await repository.BuildAsync();
 
@@ -48,13 +52,25 @@ public sealed class ArchitectureSuiteTests
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.DomainDependencies))
             .Message.ShouldContain("Contracts");
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ContractsConsumers));
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ContractsDependencies))
+            .Message.ShouldContain("Contracts must not depend on Domain");
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.CommonDependencies))
+            .Message.ShouldContain("Common must not depend on Contracts");
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ApplicationDependencies))
+            .Message.ShouldContain("Application must not depend on Infrastructure");
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.InfrastructureDependencies))
+            .Message.ShouldContain("Infrastructure must not depend on Presentation");
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.PresentationDependencies))
+            .Message.ShouldContain("Presentation must not depend on Domain");
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleIsolation))
-            .Message.ShouldContain("Forbidden.Shipping.Domain");
+            .Message.ShouldContain("Forbidden.Shipping.");
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.HostConfigurations))
             .Message.ShouldContain("must declare");
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleReferences));
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ContractsReferenceConsumers));
-        suite.Validate(ArchitectureRule.ApplicationDependencies).ShouldBeTrue();
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ContractsReferences));
+        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.CommonReferences));
+        suite.Validate(ArchitectureRule.ModuleCompleteness).ShouldBeTrue();
     }
 
     [Fact(DisplayName = "The four-layer template reports inapplicable checks separately and still checks required layers")]
