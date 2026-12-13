@@ -106,8 +106,10 @@ dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release --no-build
 ```
 
 Unit tests cover the dependency matrix and discovery. Integration tests compile temporary repositories
-and install a real NuGet package. CI limits test discovery to `tests/` and measures the exact package assembly
-because its name also ends in `Tests`. The SonarQube Quality Gate is required before publication from `main`.
+and install a real NuGet package. The shared `dotnet-tests.yml` workflow searches `tests/` by default.
+Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests` so the
+organization's `-*Tests*` exclusion does not remove the package assembly from coverage.
+The SonarQube Quality Gate is required before publication from `main`.
 
 ## License
 
