@@ -1,118 +1,201 @@
 # PANiXiDA.Core.ArchitectureTests
 
+`PANiXiDA.Core.ArchitectureTests` is a NuGet package that checks layer dependencies and module boundaries in .NET applications.
+
+The package adds 14 independent tests to an existing xUnit project. Run `dotnet test` to check the application without writing a test class, listing assemblies, or editing the solution.
+
+## Status
+
 [![CI](https://github.com/panixida-dotnet-core/architecture-tests/actions/workflows/ci.yml/badge.svg)](https://github.com/panixida-dotnet-core/architecture-tests/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/v/PANiXiDA.Core.ArchitectureTests.svg)](https://www.nuget.org/packages/PANiXiDA.Core.ArchitectureTests)
+[![NuGet downloads](https://img.shields.io/nuget/dt/PANiXiDA.Core.ArchitectureTests.svg)](https://www.nuget.org/packages/PANiXiDA.Core.ArchitectureTests)
 [![Target Framework](https://img.shields.io/badge/target-net10.0-512BD4)](https://dotnet.microsoft.com/)
-[![License](https://img.shields.io/github/license/panixida-dotnet-core/architecture-tests.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-The package checks the structure and dependencies of modular .NET applications.
-Each check appears as a separate xUnit test, with the offending project, type or path in the failure message.
+## Features
+
+- Detect forbidden type dependencies with ArchUnitNET.
+- Catch direct project references even when no code uses them.
+- Find missing layers and dependencies on another module's internal assemblies.
+- Verify the configuration class and source file for each module in the Host project.
+
+## Requirements
+
+- .NET 10 SDK and a C# test project targeting `net10.0` with a direct reference to `xunit.v3`.
+- Production projects under `src/` with unique project names that match their assembly names.
+- The source tree and compiled assemblies available when the tests run.
 
 ## Installation
 
-Add the package to **one existing C# .NET 10 test project** that directly references `xunit.v3`.
-Use the version from your feed. For example, with Central Package Management and version overrides enabled, build a local package with `dotnet pack src/PANiXiDA.Core.ArchitectureTests -p:PackageVersion=1.0.0-local -o ./feed`, then use that feed during restore.
+Reference the package in **one** test project. `PrivateAssets="all"` keeps the dependency local to that project. Use a version available from your NuGet feed.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.ArchitectureTests" VersionOverride="1.0.0-local" PrivateAssets="all" />
+  <PackageReference Include="PANiXiDA.Core.ArchitectureTests" Version="1.0.*" PrivateAssets="all" />
 </ItemGroup>
 ```
 
-Use `Version` instead of `VersionOverride` outside Central Package Management.
-If the version is already managed centrally, omit both attributes.
-The package uses the project's existing runner and references.
-Run `dotnet test` from the test project or use `dotnet test --project path/to/Checks.csproj` from the repository root.
-To select only these tests on Microsoft.Testing.Platform, add
-`--filter-class PANiXiDA.Core.ArchitectureTests.Generated.ArchitectureChecks`.
-Existing handwritten tests continue to run until you remove them separately.
+You can also install the package from the test project directory with the .NET CLI.
 
-## Discovery and configuration
-
-The default search walks up from the test project to the nearest directory containing `src`.
-A module is the shared prefix of its layer project names. Every recognized layer can identify a module.
-Project filenames must match assembly names and be unique within the source tree.
-A missing root, empty discovery, missing required project or missing DLL fails the suite.
-
-| Profile | Selection | Requirements |
-| --- | --- | --- |
-| `Modular` | Default, including `src/Modules` | Contracts, Domain, Application, Infrastructure and Presentation per module. One Host and its sibling Common. At least two modules for isolation. |
-| `Template` | `src/Module` exists and `src/Modules` does not | Domain, Application, Infrastructure and Presentation per module. One Host. A single module is supported. |
-
-In `Template`, xUnit skips the four Contracts checks, two Common checks and the Host configuration check.
-It also skips isolation when there is only one module. A missing required layer never selects a smaller profile.
-
-For a different layout, set either property in the test project.
-The repository root can be absolute or relative to the test project and must contain `src`.
-
-```xml
-<PropertyGroup>
-  <ArchitectureTestsProfile>Modular</ArchitectureTestsProfile>
-  <ArchitectureTestsRoot>../..</ArchitectureTestsRoot>
-</PropertyGroup>
+```bash
+dotnet add package PANiXiDA.Core.ArchitectureTests
 ```
 
-## Checks
+With Central Package Management, pin the version in `Directory.Packages.props` and omit `Version` in the test project.
 
-Seven ArchUnitNET rules inspect compiled types. The suite checks the assembly identities behind reported violations
-because different assemblies can contain generated types with identical names.
-External abstractions remain available. Module isolation separately checks the compiled assembly references
-between internal layers of different modules.
+```xml
+<ItemGroup>
+  <PackageReference Include="PANiXiDA.Core.ArchitectureTests" PrivateAssets="all" />
+</ItemGroup>
+```
 
-| Source | Forbidden type dependencies | Allowed direct project references in Modular |
+## Architecture conventions
+
+A module consists of projects that share a name prefix. For example, `Shop.Orders.Domain` and `Shop.Orders.Application` belong to `Shop.Orders`. Any layer required by the selected profile can identify a module.
+
+The `Modular` profile checks type dependencies and direct project references separately. In the table, “own” means the target belongs to the same module.
+
+| Layer | Forbidden type dependencies | Allowed direct project references |
 | --- | --- | --- |
-| Contracts | Internal module layers, Host, Common | None |
+| Contracts | Domain, Application, Infrastructure, Presentation, Host, Common | None |
 | Common | All module layers and Host | None |
 | Domain | Contracts, Application, Infrastructure, Presentation, Host, Common | None |
 | Application | Contracts, Infrastructure, Presentation, Host | Own Domain and Common |
 | Infrastructure | Presentation and Host | Own Domain and Application, any Contracts, Common |
 | Presentation | Domain, Infrastructure and Host | Own Application, any Contracts, Common |
 
-The Contracts consumer rule excludes Domain, Application and Common. Infrastructure, Presentation,
-Host and Contracts itself can use Contracts types. The direct reference check permits only Infrastructure,
-Presentation and Host to reference a Contracts project. Other Host references are unrestricted.
+Only Infrastructure, Presentation, and Host can reference Contracts projects directly. Contracts can use their own types. Host can reference other layers freely.
 
-Four project checks read literal `ProjectReference Include` values directly from each production `.csproj`.
-Each literal path in a semicolon-separated list is resolved relative to that file with either slash style,
-then compared by project filename.
-This includes unused and conditional declarations. Imports, properties, globs and transitive references
-are not evaluated. Place test projects under `tests`; test suffixes and explicit `IsTestProject` markers
-also exclude projects under `src`.
+ArchUnitNET checks compiled types. The package verifies assembly references before reporting a violation because generated types can share a name across assemblies. The isolation check also uses these references to detect dependencies on another module's internal layers.
 
-The remaining two checks require the declared layer assemblies and, for Modular, both
-`<Host>.Configurations.Modules.<Module>ModuleConfiguration` and its source file under
-`src/<Host>/Configurations/Modules/<Module>ModuleConfiguration.cs`.
+Project checks read literal `ProjectReference Include` paths from production `.csproj` files, including unused and conditional references. Paths are relative to the declaring project. Both slash styles and semicolon-separated lists work. The checks do not evaluate imports, properties, globs, or transitive references.
 
-## Build integration
+## Basic Usage
 
-NuGet imports `build/PANiXiDA.Core.ArchitectureTests.targets` for a direct reference.
-It activates for C# test builds with a direct `xunit.v3` package reference, skips design-time builds,
-and copies one generated class into the intermediate directory. The SDK emits discovery settings as assembly metadata.
-Keep SDK assembly info generation enabled. The source tree and test binaries must be available when running tests.
+Run the full suite from the test project directory. Existing handwritten tests run alongside the generated tests.
 
-The target uses the production assemblies copied by ordinary project references. It restores and builds
-unreferenced projects and projects referenced with `ReferenceOutputAssembly="false"` or `Private="false"`,
-then copies their assemblies into the test output for inspection.
-The checks read metadata directly from the compiled files, so a host's runtime dependencies do not have to be
-installed in the test project. The target does not edit project files or the solution. For this fallback, place `Directory.Build.props` at the repository
-root, use `tests/<project>`, or specify `ArchitectureTestsRoot` explicitly.
+```bash
+dotnet test
+```
+
+To run just the generated tests with Microsoft.Testing.Platform, use the class filter from the repository root. Replace the example path with your test project.
+
+```bash
+dotnet test --project tests/Shop.ArchitectureTests/Shop.ArchitectureTests.csproj \
+  --filter-class PANiXiDA.Core.ArchitectureTests.Generated.ArchitectureChecks
+```
+
+For example, a direct reference from the Orders application layer to the Shipping infrastructure layer produces this failure.
+
+```text
+Shop.Orders.Application must not reference Shop.Shipping.Infrastructure.
+```
+
+## Configuration
+
+The package discovers the repository and selects a profile automatically. You can override either setting in the test project.
+
+```xml
+<PropertyGroup>
+  <ArchitectureTestsRoot>../..</ArchitectureTestsRoot>
+  <ArchitectureTestsProfile>Modular</ArchitectureTestsProfile>
+</PropertyGroup>
+```
+
+### Source directories
+
+Discovery walks up from the test project to the nearest directory containing `src/`. `ArchitectureTestsRoot` accepts an absolute path or a path relative to the test project. Point it at the directory containing `src/`.
+
+Keep test projects under `tests/`. Discovery skips `bin/`, `obj/`, recognized test project suffixes, and projects marked with `IsTestProject=true`. A missing `src/` directory, an empty module list, or a missing required project or assembly causes a test failure.
+
+### Profiles
+
+| Profile | Automatic selection | Required projects |
+| --- | --- | --- |
+| `Modular` | Default, including repositories with `src/Modules/` | One Host and its sibling Common. At least two modules for isolation, each with Contracts, Domain, Application, Infrastructure, and Presentation. |
+| `Template` | `src/Module/` exists and `src/Modules/` is absent | One Host and at least one module with Domain, Application, Infrastructure, and Presentation. |
+
+In `Modular`, each module needs a Host configuration. For `Shop.Orders`, the package checks both the compiled type `Shop.Host.Configurations.Modules.OrdersModuleConfiguration` and the file `src/Shop.Host/Configurations/Modules/OrdersModuleConfiguration.cs`.
+
+In `Template`, xUnit skips the four Contracts checks, the two Common checks, and the Host configuration check. It also skips module isolation for a single module. A missing required layer fails the completeness check. For example, deleting `Shop.Orders.Contracts` from a `Modular` application leaves the profile unchanged.
+
+### Build integration
+
+NuGet imports `build/PANiXiDA.Core.ArchitectureTests.targets`. The target generates one test class under `obj/` during compilation and skips design-time builds. Keep SDK assembly info generation enabled so the test assembly receives the discovery settings.
+
+The target reuses assemblies copied by ordinary project references. It restores and builds unreferenced projects and those referenced with `Private="false"` or `ReferenceOutputAssembly="false"`, then copies their assemblies into the test output. For this step, place `Directory.Build.props` at the repository root, use `tests/<project>/`, or set `ArchitectureTestsRoot` explicitly.
+
+The checks read assembly metadata directly, so the test project can inspect Host without installing its runtime dependencies.
 
 ## Development
 
+### Restore
+
 ```bash
 dotnet restore
-dotnet format --verify-no-changes --severity warn --no-restore
-dotnet build -c Release --no-restore
-dotnet test -c Release --no-build
-dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release --no-build
 ```
 
-Unit tests cover the dependency matrix and discovery. Integration tests compile temporary repositories
-and install a real NuGet package. The shared `dotnet-tests.yml` workflow searches `tests/` by default.
-Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests` so the
-organization's `-*Tests*` exclusion does not remove the package assembly from coverage.
-The SonarQube Quality Gate is required before publication from `main`.
+### Format
+
+```bash
+dotnet format
+dotnet format --verify-no-changes --severity warn --no-restore
+```
+
+### Build
+
+```bash
+dotnet build --configuration Release
+```
+
+### Test
+
+```bash
+dotnet test --configuration Release
+```
+
+### Pack
+
+```bash
+dotnet pack --configuration Release --no-restore --output ./out
+```
+
+Nerdbank.GitVersioning tracks package inputs in `version.json`. The package includes the library, the MSBuild target, the xUnit test template, this README, and the package icon.
+
+To try a local build, add `-p:PackageVersion=1.0.0-local` to the pack command and use `./out` as a NuGet source. Reference `1.0.0-local` in the test project. With Central Package Management, use `VersionOverride="1.0.0-local"` if overrides are enabled.
+
+### Continuous integration
+
+Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests` to include the library in the coverage report.
+
+Publishing from `main` requires successful formatting, tests, and the SonarQube Quality Gate.
+
+## Project Structure
+
+```text
+.
+├── src/
+│   └── PANiXiDA.Core.ArchitectureTests/
+│       ├── build/
+│       ├── Discovery/
+│       ├── Profiles/
+│       └── Validation/
+├── tests/
+│   ├── PANiXiDA.Core.ArchitectureTests.UnitTests/
+│   └── PANiXiDA.Core.ArchitectureTests.IntegrationTests/
+├── PANiXiDA.Core.ArchitectureTests.slnx
+├── Directory.Build.props
+├── Directory.Build.targets
+├── Directory.Packages.props
+├── global.json
+├── version.json
+├── icon.png
+├── LICENSE
+└── README.md
+```
+
+Unit tests cover project discovery and dependency rules. Integration tests compile sample repositories, install the local package, and verify that repeated builds register each check exactly once.
 
 ## License
 
-[Apache-2.0](LICENSE)
+This project is licensed under the Apache-2.0 license. See the [LICENSE](LICENSE) file for details.
