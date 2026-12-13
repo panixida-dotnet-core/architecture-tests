@@ -7,7 +7,7 @@
 
         <PackageId>PANiXiDA.Core.ArchitectureTests</PackageId>
         <Description>Reusable architecture tests for enforcing architectural conventions across .NET projects.</Description>
-        <PackageTags>DotNet;Architecture;ArchitectureTesting;Testing;SoftwareArchitecture</PackageTags>
+        <PackageTags>dotnet;architecture;architecture-tests;modularity;xunit;ArchUnitNET</PackageTags>
 
         <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
         <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
@@ -17,6 +17,12 @@
         <PackageReference Include="Nerdbank.GitVersioning">
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
+        <PackageReference Include="TngTech.ArchUnitNET" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/ArchitectureChecks.cs.txt"
+              Pack="true" PackagePath="build/" />
     </ItemGroup>
 </Project>

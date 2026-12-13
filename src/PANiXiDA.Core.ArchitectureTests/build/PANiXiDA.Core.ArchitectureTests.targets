@@ -1,0 +1,22 @@
+<Project>
+  <Target Name="PANiXiDAArchitectureChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and (@(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))
+              or @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3.mtp-v2')))">
+    <PropertyGroup>
+      <_ArchitectureChecksFile>$(IntermediateOutputPath)PANiXiDA.ArchitectureChecks.g.cs</_ArchitectureChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="ArchitectureTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="ArchitectureTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="ArchitectureTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)ArchitectureChecks.cs.txt"
+          DestinationFiles="$(_ArchitectureChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_ArchitectureChecksFile)" />
+      <FileWrites Include="$(_ArchitectureChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

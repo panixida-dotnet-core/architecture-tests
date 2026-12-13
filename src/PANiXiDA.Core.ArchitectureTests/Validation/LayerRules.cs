@@ -1,0 +1,52 @@
+using System.Text.RegularExpressions;
+using ArchUnitNET.Fluent;
+using ArchUnitNET.Fluent.Extensions;
+using ArchUnitNET.Loader;
+using PANiXiDA.Core.ArchitectureTests.Discovery;
+using PANiXiDA.Core.ArchitectureTests.Profiles;
+using static ArchUnitNET.Fluent.ArchRuleDefinition;
+using Architecture = ArchUnitNET.Domain.Architecture;
+
+namespace PANiXiDA.Core.ArchitectureTests.Validation;
+
+internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string, System.Reflection.Assembly>> assemblies)
+{
+    private readonly Lazy<Architecture> _architecture = new(() => new ArchLoader().LoadAssemblies([.. assemblies.Value.Values]).Build());
+
+    internal void Check(ArchitectureRule rule)
+    {
+        var (source, forbidden) = DependencyPolicy.TypeRules[rule];
+        foreach (var target in forbidden)
+        {
+            CheckDependency(source, target);
+        }
+    }
+
+    internal void CheckContractsConsumers()
+    {
+        foreach (var source in DependencyPolicy.ForbiddenConsumers)
+        {
+            CheckDependency(source, Layer.Contracts);
+        }
+    }
+
+    private void CheckDependency(Layer source, Layer target)
+    {
+        IArchRule dependencyRule = Types().That().ResideInAssemblyMatching(Pattern(source))
+            .Should().NotDependOnAny(Types().That().ResideInAssemblyMatching(Pattern(target)))
+            .WithoutRequiringPositiveResults();
+
+        var results = dependencyRule.Evaluate(_architecture.Value).ToArray();
+        if (results.Any(result => !result.Passed))
+        {
+            throw new InvalidOperationException($"{source} must not depend on {target}.{Environment.NewLine}{results.ToErrorMessage()}");
+        }
+    }
+
+    private string Pattern(Layer layer)
+    {
+        return layer == Layer.Common && catalog.Profile.RequiresCommon
+            ? $"^{Regex.Escape(catalog.Common.Name)}(,.*)?$"
+            : $@".*\.{layer}(,.*)?$";
+    }
+}

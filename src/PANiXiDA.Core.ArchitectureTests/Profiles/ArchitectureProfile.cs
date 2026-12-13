@@ -1,3 +1,5 @@
+using PANiXiDA.Core.ArchitectureTests.Validation;
+
 namespace PANiXiDA.Core.ArchitectureTests.Profiles;
 
 internal sealed record ArchitectureProfile(
@@ -33,6 +35,20 @@ internal sealed record ArchitectureProfile(
             TemplateName => Template,
             "" => IsTemplate(source) ? Template : Modular,
             _ => throw new ArgumentException($"Unknown architecture profile '{name}'.", nameof(name))
+        };
+    }
+
+    internal bool AppliesTo(ArchitectureRule rule, int moduleCount)
+    {
+        return rule switch
+        {
+            ArchitectureRule.ContractsDependencies or ArchitectureRule.ContractsConsumers
+                or ArchitectureRule.ContractsReferences or ArchitectureRule.ContractsReferenceConsumers
+                => RequiredLayers.Contains(Layer.Contracts),
+            ArchitectureRule.CommonDependencies or ArchitectureRule.CommonReferences => RequiresCommon,
+            ArchitectureRule.HostConfigurations => ConfigurationNamespace != null,
+            ArchitectureRule.ModuleIsolation => MinimumModules > 1 || moduleCount > 1,
+            _ => true
         };
     }
 
