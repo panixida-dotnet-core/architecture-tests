@@ -65,62 +65,6 @@ jobs:
               awk -v score="$value" -v target="${THRESHOLD:?}" 'BEGIN { exit (score+0 < target+0) }'
             done
 
-    compatibility:
-      if: github.event.pull_request.number == 1
-      permissions:
-        contents: read
-      runs-on: ubuntu-latest
-      strategy:
-        fail-fast: false
-        matrix:
-          include:
-            - repository: tactical-heroes/api
-              revision: 419b0fb831545dc1239aa51736e84bc53cda87fc
-              consumer: PANiXiDA.TacticalHeroes.ArchitectureTests
-            - repository: panixida-templates/dotnet-backend-template
-              revision: 12b6e7464e27ba8cd51171b432db170ed6a2ba34
-              consumer: Organization.Product.ArchitectureTests
-      steps:
-        - uses: actions/checkout@v7
-          with:
-            fetch-depth: 0
-            persist-credentials: false
-            ref: ${{ github.event.pull_request.head.sha }}
-        - uses: actions/setup-dotnet@v6
-          with:
-            dotnet-version: 10.0.x
-        - name: Create local feed
-          run: dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release -o "$RUNNER_TEMP/feed"
-        - uses: actions/checkout@v7
-          with:
-            repository: ${{ matrix.repository }}
-            ref: ${{ matrix.revision }}
-            persist-credentials: false
-            path: consumer
-        - name: Compare existing tests and a package-only installation
-          env:
-            CONSUMER: ${{ matrix.consumer }}
-            REPOSITORY: ${{ matrix.repository }}
-          run: |
-            set -euo pipefail
-            mv consumer "$RUNNER_TEMP/consumer"
-            cd "$RUNNER_TEMP/consumer"
-            project="tests/$CONSUMER/$CONSUMER.csproj"
-            if [[ "$REPOSITORY" == tactical-heroes/api ]]; then
-              dotnet test --project "$project" --report-trx --results-directory "$RUNNER_TEMP/old" --filter-method '*.DomainLayer_Should_NotDependOnOuterLayers_When_Validated' '*.ContractsLayer_Should_NotDependOnModuleLayersOrHost_When_Validated' '*.ApplicationLayer_Should_DependOnlyOnDomainAndSharedAbstractions_When_Validated' '*.InfrastructureLayer_Should_NotDependOnPresentationOrHost_When_Validated' '*.PresentationLayer_Should_NotDependOnDomainInfrastructureOrHost_When_Validated' '*.ContractsLayer_Should_OnlyBeUsedByInfrastructurePresentationAndHost_When_Validated' '*.CommonLayer_Should_NotDependOnModuleLayersOrHost_When_Validated' '*.Modules_Should_HaveHostConfigurationsInModulesDirectory_When_Discovered' '*.ModuleLayers_Should_NotDependOnOtherModuleInternals_When_Validated' '*.Modules_Should_HaveAllExpectedLayerAssemblies_When_Discovered' '*.ModuleProjectReferences_Should_FollowAllowedDependencies_When_Validated' '*.ContractsProjects_Should_NotReferenceOtherProjects_When_Validated' '*.ProjectReferences_Should_UseContractsOnlyFromInfrastructurePresentationAndHost_When_Validated' '*.CommonProject_Should_NotReferenceOtherProjects_When_Validated'
-            fi
-            unzip -l "$RUNNER_TEMP"/feed/*.nupkg
-            version=$(basename "$RUNNER_TEMP"/feed/*.nupkg .nupkg)
-            version=${version#PANiXiDA.Core.ArchitectureTests.}
-            sed -i "/<\/Project>/i\    <ItemGroup><PackageReference Include=\"PANiXiDA.Core.ArchitectureTests\" VersionOverride=\"$version\" PrivateAssets=\"all\" /></ItemGroup>" "$project"
-            git diff -- "$project"
-            dotnet clean "$project" -v:q
-            dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
-            dotnet build "$project" --no-restore -v:q
-            dotnet build "$project" --no-restore -v:q
-            cd "tests/$CONSUMER"
-            dotnet test --project "$CONSUMER.csproj" --no-build --report-trx --results-directory "$RUNNER_TEMP/new" --filter-class PANiXiDA.Core.ArchitectureTests.Generated.ArchitectureChecks
-
     sonar:
         needs: tests
         uses: PANiXiDA-Infrastructure/ci-cd/.github/workflows/dotnet-sonar.yml@main

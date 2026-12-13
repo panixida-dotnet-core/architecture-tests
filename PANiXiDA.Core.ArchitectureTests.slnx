@@ -19,6 +19,7 @@
     <Project Path="src/PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.UnitTests/PANiXiDA.Core.ArchitectureTests.UnitTests.csproj" />
   </Folder>
 </Solution>
