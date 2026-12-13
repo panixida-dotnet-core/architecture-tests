@@ -7,6 +7,7 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Build;
 public sealed class ArchitectureChecksTests
 {
     private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
+    private const string Solution = PackageId + ".slnx";
     private const string GeneratedFile = "PANiXiDA.ArchitectureChecks.g.cs";
     private const string Project = "Checks.csproj";
     private const string PackageVersions = "Directory.Packages.props";
@@ -20,6 +21,39 @@ public sealed class ArchitectureChecksTests
         var feed = Path.Combine(repository.Root, "feed");
         var package = await PackAsync(feed);
         var version = InspectPackage(package);
+        await CheckConsumerAsync(repository, feed, version);
+        Directory.GetFiles(repository.Tests, "Microsoft.Extensions.Hosting.Abstractions.dll", SearchOption.AllDirectories).ShouldBeEmpty();
+
+        var production = Directory.CreateDirectory(Path.Combine(repository.Root, "tool")).FullName;
+        File.WriteAllText(Path.Combine(production, "Tool.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="{PackageId}" Version="{version}" />
+              </ItemGroup>
+            </Project>
+            """);
+        await DotNet.RunAsync(production, "build", "--source", feed, "--source", NuGetSource);
+        Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Architecture checks can read Host when a project reference disables copying its output")]
+    [InlineData("ReferenceOutputAssembly")]
+    [InlineData("Private")]
+    public async Task PackageReference_WithNonCopyingHostReference_CopiesHostAssembly(string metadata)
+    {
+        using var repository = new SampleRepository("Consumer");
+        var feed = Path.Combine(repository.Root, "feed");
+        var version = InspectPackage(await PackAsync(feed));
+        var host = Directory.GetFiles(repository.Host, "*.csproj").Single();
+        var reference = new XElement("ProjectReference",
+            new XAttribute("Include", Path.GetRelativePath(repository.Tests, host)),
+            new XAttribute(metadata, false));
+
+        await CheckConsumerAsync(repository, feed, version, reference);
+    }
+
+    private static async Task CheckConsumerAsync(SampleRepository repository, string feed, string version, XElement? reference = null)
+    {
         File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
@@ -29,6 +63,7 @@ public sealed class ArchitectureChecksTests
                 <PackageReference Include="xunit.v3" />
                 <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
                 <PackageReference Include="{PackageId}" VersionOverride="{version}" PrivateAssets="all" />
+                {reference}
               </ItemGroup>
             </Project>
             """);
@@ -41,24 +76,12 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(nested, "test", "--project", Path.Combine(repository.Tests, Project), "--no-build",
             "--results-directory", nested, "--report-trx", "--report-trx-filename", "tests.trx");
 
-        Directory.GetFiles(repository.Tests, "Microsoft.Extensions.Hosting.Abstractions.dll", SearchOption.AllDirectories).ShouldBeEmpty();
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
         results.Length.ShouldBe(14);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(14);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
-
-        var production = Directory.CreateDirectory(Path.Combine(repository.Root, "tool")).FullName;
-        File.WriteAllText(Path.Combine(production, "Tool.csproj"), $"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <ItemGroup>
-                <PackageReference Include="{PackageId}" Version="{version}" />
-              </ItemGroup>
-            </Project>
-            """);
-        await DotNet.RunAsync(production, "build", "--source", feed, "--source", NuGetSource);
-        Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
     private static void AddExternalBaseType(SampleRepository repository)
@@ -78,7 +101,7 @@ public sealed class ArchitectureChecksTests
     private static async Task<string> PackAsync(string feed)
     {
         var version = $"1.0.0-test.{Guid.NewGuid():N}";
-        await DotNet.RunAsync(FindRoot(), "pack", Path.Combine("src", PackageId), "--no-restore",
+        await DotNet.RunAsync(FindRoot(), "pack", Solution,
             "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
         return Directory.GetFiles(feed, "*.nupkg").Single();
     }
@@ -101,7 +124,7 @@ public sealed class ArchitectureChecksTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, PackageId + ".slnx")))
+            if (File.Exists(Path.Combine(directory.FullName, Solution)))
             {
                 return directory.FullName;
             }
