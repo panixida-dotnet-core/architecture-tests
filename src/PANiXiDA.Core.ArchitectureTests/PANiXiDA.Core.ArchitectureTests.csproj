@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
 
         <AssemblyName>PANiXiDA.Core.ArchitectureTests</AssemblyName>
 
@@ -16,5 +17,6 @@
         <PackageReference Include="Nerdbank.GitVersioning">
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>
 </Project>

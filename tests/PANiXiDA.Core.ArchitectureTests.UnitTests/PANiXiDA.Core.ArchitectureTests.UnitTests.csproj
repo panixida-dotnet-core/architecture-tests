@@ -1,5 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <IsPackable>false</IsPackable>
         <OutputType>Exe</OutputType>
     </PropertyGroup>
 
@@ -11,7 +12,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\..\src\PANiXiDA.Core.ArchitectureTests\PANiXiDA.Core.ArchitectureTests.csproj" />
+        <ProjectReference Include="..\..\src\PANiXiDA.Core.ArchitectureTests\PANiXiDA.Core.ArchitectureTests.csproj" />
     </ItemGroup>
 
     <ItemGroup>

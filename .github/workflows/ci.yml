@@ -15,12 +15,54 @@ jobs:
         secrets:
           registry-user: ${{ secrets.REGISTRY_USER }}
           registry-token: ${{ secrets.REGISTRY_TOKEN }}
-        
+
     tests:
-        uses: PANiXiDA-Infrastructure/ci-cd/.github/workflows/dotnet-tests.yml@main
-        secrets:
-          registry-user: ${{ secrets.REGISTRY_USER }}
-          registry-token: ${{ secrets.REGISTRY_TOKEN }}
+      runs-on: ubuntu-latest
+      permissions:
+        contents: read
+      steps:
+        - uses: actions/checkout@v7
+          with:
+            fetch-depth: 0
+            ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        - uses: actions/setup-dotnet@v6
+          with:
+            global-json-file: global.json
+        - run: dotnet restore
+        - run: dotnet build -c Release --no-restore
+        - name: Run test projects
+          run: |
+            set -euo pipefail
+            for project in tests/*/*Tests.csproj; do
+              results="$PWD/tests-report/$(basename "$project" .csproj)"
+              dotnet test --project "$project" -c Release --no-build --no-restore \
+                --results-directory "$results" --report-trx --report-trx-filename tests.trx \
+                --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+              test -s "$results/tests.trx"
+              test -s "$results/coverage.cobertura.xml"
+            done
+        - name: Report coverage for the package assembly
+          run: |
+            dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
+            reportgenerator -reports:"tests-report/*/coverage.cobertura.xml" \
+              -targetdir:tests-report/coverage -reporttypes:"MarkdownSummary;TextSummary;SonarQube" \
+              -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests" -filefilters:"-*/obj/*"
+            cat tests-report/coverage/Summary.md >> "$GITHUB_STEP_SUMMARY"
+        - uses: actions/upload-artifact@v7
+          with:
+            name: dotnet-coverage-sonarqube
+            path: tests-report/coverage/SonarQube.xml
+            if-no-files-found: error
+        - name: Check line and branch coverage
+          env:
+            THRESHOLD: ${{ vars.COVERAGE_THRESHOLD }}
+          run: |
+            set -euo pipefail
+            cat tests-report/coverage/Summary.txt
+            for metric in Line Branch; do
+              value=$(grep -Po "^${metric} coverage:\s+\K[\d.]+" tests-report/coverage/Summary.txt)
+              awk -v score="$value" -v target="${THRESHOLD:?}" 'BEGIN { exit (score+0 < target+0) }'
+            done
 
     sonar:
         needs: tests
@@ -34,7 +76,7 @@ jobs:
 
     publish:
       if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      needs: 
+      needs:
         - format
         - tests
         - sonar
@@ -47,7 +89,7 @@ jobs:
       needs: [ publish ]
       uses: PANiXiDA-Infrastructure/ci-cd/.github/workflows/notify-telegram.yml@main
       with:
-        event-name: ${{ github.event_name }}    
+        event-name: ${{ github.event_name }}
       secrets:
         telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         telegram-chat-id: ${{ vars.TELEGRAM_CHAT_ID }}
