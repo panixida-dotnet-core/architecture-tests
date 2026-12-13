@@ -1,10 +1,9 @@
-using System.Reflection;
 using PANiXiDA.Core.ArchitectureTests.Discovery;
 using PANiXiDA.Core.ArchitectureTests.Profiles;
 
 namespace PANiXiDA.Core.ArchitectureTests.Validation;
 
-internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string, Assembly>> assemblies)
+internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string, ProductionAssembly>> assemblies)
 {
     internal void CheckIsolation()
     {
@@ -18,9 +17,9 @@ internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string
             .ToDictionary(project => project.Name, StringComparer.Ordinal);
         foreach (var source in internals.Values)
         {
-            foreach (var reference in assemblies.Value[source.Name].GetReferencedAssemblies())
+            foreach (var reference in assemblies.Value[source.Name].References)
             {
-                if (internals.TryGetValue(reference.Name!, out var target) && target.Prefix != source.Prefix)
+                if (internals.TryGetValue(reference, out var target) && target.Prefix != source.Prefix)
                 {
                     throw new InvalidOperationException($"{source.Name} must not depend on {target.Name}.");
                 }
@@ -34,7 +33,7 @@ internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string
         foreach (var module in catalog.Modules)
         {
             var (type, path) = catalog.Profile.ConfigurationFor(host, module);
-            if (assemblies.Value[host.Name].GetType(type) == null)
+            if (!assemblies.Value[host.Name].Types.Contains(type))
             {
                 throw new InvalidOperationException($"Module '{module}' must declare '{type}'.");
             }

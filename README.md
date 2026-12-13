@@ -91,7 +91,8 @@ Keep SDK assembly info generation enabled. The source tree and test binaries mus
 
 Standard API and template projects already reference production projects. For projects outside that reference set,
 the target restores and builds the missing inputs and copies their assemblies into the test output.
-It does not edit project files or the solution. For this fallback, place `Directory.Build.props` at the repository
+The checks read metadata directly from the compiled files, so a host's runtime dependencies do not have to be
+installed in the test project. The target does not edit project files or the solution. For this fallback, place `Directory.Build.props` at the repository
 root, use `tests/<project>`, or specify `ArchitectureTestsRoot` explicitly.
 
 ## Development

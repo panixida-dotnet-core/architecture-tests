@@ -1,4 +1,3 @@
-using System.Reflection;
 using PANiXiDA.Core.ArchitectureTests.Discovery;
 using PANiXiDA.Core.ArchitectureTests.Profiles;
 
@@ -13,7 +12,7 @@ public sealed class ArchitectureSuite
     private ArchitectureSuite(ProjectCatalog catalog, string outputDirectory)
     {
         _catalog = catalog;
-        var assemblies = new Lazy<Dictionary<string, Assembly>>(new AssemblyCatalog(catalog, outputDirectory).Load);
+        var assemblies = new Lazy<Dictionary<string, ProductionAssembly>>(new AssemblyCatalog(catalog, outputDirectory).Load);
         var layers = new LayerRules(catalog, assemblies);
         var references = new ProjectReferenceRules(catalog);
         var modules = new ModuleRules(catalog, assemblies);

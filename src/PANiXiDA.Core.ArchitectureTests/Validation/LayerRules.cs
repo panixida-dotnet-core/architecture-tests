@@ -8,11 +8,20 @@ using Architecture = ArchUnitNET.Domain.Architecture;
 
 namespace PANiXiDA.Core.ArchitectureTests.Validation;
 
-internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string, System.Reflection.Assembly>> assemblies)
+internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string, ProductionAssembly>> assemblies)
 {
-    private readonly Lazy<Architecture> _architecture = new(() => new ArchLoader()
-        .LoadAssemblies([.. assemblies.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)])
-        .Build());
+    private readonly Lazy<Architecture> _architecture = new(() => LoadArchitecture(assemblies.Value.Values));
+
+    private static Architecture LoadArchitecture(IEnumerable<ProductionAssembly> projects)
+    {
+        var loader = new ArchLoader();
+        foreach (var project in projects.OrderBy(project => project.FileName, StringComparer.Ordinal))
+        {
+            loader.LoadFilteredDirectory(project.Directory, project.FileName);
+        }
+
+        return loader.Build();
+    }
 
     internal void Check(ArchitectureRule rule)
     {
@@ -50,9 +59,9 @@ internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string,
     {
         return assemblies.Value
             .Where(pair => catalog.Projects[pair.Key].Layer == source)
-            .SelectMany(pair => pair.Value.GetReferencedAssemblies())
-            .Any(reference => assemblies.Value.ContainsKey(reference.Name!)
-                && catalog.Projects[reference.Name!].Layer == target);
+            .SelectMany(pair => pair.Value.References)
+            .Any(reference => assemblies.Value.ContainsKey(reference)
+                && catalog.Projects[reference].Layer == target);
     }
 
     private string Pattern(Layer layer)

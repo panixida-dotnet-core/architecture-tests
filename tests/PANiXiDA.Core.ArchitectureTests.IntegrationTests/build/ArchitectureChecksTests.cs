@@ -16,6 +16,7 @@ public sealed class ArchitectureChecksTests
     public async Task PackageReference_WithAnExistingTestProject_SupportsCleanAndRepeatedBuilds()
     {
         using var repository = new SampleRepository("Consumer");
+        AddExternalBaseType(repository);
         var feed = Path.Combine(repository.Root, "feed");
         var package = await PackAsync(feed);
         var version = InspectPackage(package);
@@ -40,6 +41,7 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(nested, "test", "--project", Path.Combine(repository.Tests, Project), "--no-build",
             "--results-directory", nested, "--report-trx", "--report-trx-filename", "tests.trx");
 
+        Directory.GetFiles(repository.Tests, "Microsoft.Extensions.Hosting.Abstractions.dll", SearchOption.AllDirectories).ShouldBeEmpty();
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
@@ -57,6 +59,20 @@ public sealed class ArchitectureChecksTests
             """);
         await DotNet.RunAsync(production, "build", "--source", feed, "--source", NuGetSource);
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    private static void AddExternalBaseType(SampleRepository repository)
+    {
+        var project = Directory.GetFiles(repository.Host, "*.csproj").Single();
+        var xml = XDocument.Load(project);
+        xml.Root!.Add(new XElement("ItemGroup",
+            new XElement("PackageReference", new XAttribute("Include", "Microsoft.Extensions.Hosting.Abstractions"),
+                new XAttribute("Version", "10.0.0"))));
+        xml.Save(project);
+        File.WriteAllText(Path.Combine(repository.Host, "Configurations", "Modules", "OrdersModuleConfiguration.cs"), """
+            namespace Consumer.Host.Configurations.Modules;
+            public abstract class OrdersModuleConfiguration : Microsoft.Extensions.Hosting.BackgroundService;
+            """);
     }
 
     private static async Task<string> PackAsync(string feed)
