@@ -1,3 +1,4 @@
+using PANiXiDA.Core.ArchitectureTests.Discovery;
 using PANiXiDA.Core.ArchitectureTests.Profiles;
 
 namespace PANiXiDA.Core.ArchitectureTests.UnitTests.Profiles;
@@ -50,6 +51,17 @@ public sealed class ArchitectureProfileTests
         {
             source.Delete(true);
         }
+    }
+
+    [Fact(DisplayName = "Module configuration names and paths are derived from the host and the short module name")]
+    public void ConfigurationFor_WithNestedModulePrefix_UsesHostSourceLocation()
+    {
+        var host = new ProductionProject("Shop.Host", "src", Layer.Host, []);
+
+        var (type, path) = ArchitectureProfile.Modular.ConfigurationFor(host, "Shop.Sales.Orders");
+
+        type.ShouldBe("Shop.Host.Configurations.Modules.OrdersModuleConfiguration");
+        path.ShouldBe(Path.Combine("src", "Shop.Host", "Configurations", "Modules", "OrdersModuleConfiguration.cs"));
     }
 
     [Fact(DisplayName = "Explicit profiles override layout detection and unsupported names fail")]

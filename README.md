@@ -1,273 +1,113 @@
-## What to do after creating a repository from this template
+# PANiXiDA.Core.ArchitectureTests
 
-### 3. Update documentation
-- replace this template README with the project README
-- fill all placeholder sections
-- update badges
-- update installation instructions
-- add real usage examples
-
-### 5. Prepare the first release
-- verify NuGet metadata
-- verify README and icon inside the package
-- publish the first package version
-- the version is updated automatically based on the commit history
-
----
-
-# Universal README template for the NuGet package
-
-# <PackageName>
-
-`<PackageName>` is a .NET library for <short purpose>.
-
-It is designed for <target audience> who need <main value / main scenario>.
-
-## Status
-
-[![CI](https://github.com/<OWNER>/<REPOSITORY>/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/<REPOSITORY>/actions/workflows/ci.yml)
-[![NuGet](https://img.shields.io/nuget/v/<PACKAGE_ID>.svg)](https://www.nuget.org/packages/<PACKAGE_ID>)
-[![NuGet downloads](https://img.shields.io/nuget/dt/<PACKAGE_ID>.svg)](https://www.nuget.org/packages/<PACKAGE_ID>)
+[![CI](https://github.com/panixida-dotnet-core/architecture-tests/actions/workflows/ci.yml/badge.svg)](https://github.com/panixida-dotnet-core/architecture-tests/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/PANiXiDA.Core.ArchitectureTests.svg)](https://www.nuget.org/packages/PANiXiDA.Core.ArchitectureTests)
 [![Target Framework](https://img.shields.io/badge/target-net10.0-512BD4)](https://dotnet.microsoft.com/)
-[![License](https://img.shields.io/github/license/<OWNER>/<REPOSITORY>.svg)](LICENSE)
+[![License](https://img.shields.io/github/license/panixida-dotnet-core/architecture-tests.svg)](LICENSE)
 
-## Overview
+The package checks the structure and dependencies of modular .NET applications.
+Each check appears as a separate xUnit test, with the offending project, type or path in the failure message.
 
-Describe:
+## Installation
 
-- what problem this package solves;
-- why it exists;
-- where it fits in the system or ecosystem;
-- how it differs from alternatives, if that matters.
-
-Keep this section short and practical.
-
-## Features
-
-- Feature 1
-- Feature 2
-- Feature 3
-- Feature 4
-- Feature 5
-
-## Quick Start
-
-### Requirements
-
-- .NET 10 SDK
-
-### Installation
+Add a single direct reference to **one existing C# .NET 10 xUnit v3 test project**.
+Use the version from your feed. For example, with Central Package Management and version overrides enabled, build a local package with `dotnet pack src/PANiXiDA.Core.ArchitectureTests -p:PackageVersion=1.0.0-local -o ./feed`, then use that feed during restore.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="<PACKAGE_ID>" Version="..." />
+  <PackageReference Include="PANiXiDA.Core.ArchitectureTests" VersionOverride="1.0.0-local" PrivateAssets="all" />
 </ItemGroup>
-````
-
-### Minimal import
-
-```csharp
-using <RootNamespace>;
 ```
 
-### First example
+Use `Version` instead of `VersionOverride` outside Central Package Management.
+If the version is already managed centrally, omit both attributes.
+The package uses the project's existing runner and references.
+Run `dotnet test` from the test project or use `dotnet test --project path/to/Checks.csproj` from the repository root.
+To select only these tests on Microsoft.Testing.Platform, add
+`--filter-class PANiXiDA.Core.ArchitectureTests.Generated.ArchitectureChecks`.
+Existing handwritten tests continue to run until you remove them separately.
 
-```csharp
-// Add a minimal example here
+## Discovery and configuration
+
+The default search walks up from the test project to the nearest directory containing `src`.
+A module is the shared prefix of its layer project names. Every recognized layer can identify a module.
+Project filenames must match assembly names and be unique within the source tree.
+A missing root, empty discovery, missing required project or missing DLL fails the suite.
+
+| Profile | Selection | Requirements |
+| --- | --- | --- |
+| `Modular` | Default, including `src/Modules` | Contracts, Domain, Application, Infrastructure and Presentation per module. One Host and its sibling Common. At least two modules for isolation. |
+| `Template` | `src/Module` exists and `src/Modules` does not | Domain, Application, Infrastructure and Presentation per module. One Host. A single module is supported. |
+
+In `Template`, xUnit skips the four Contracts checks, two Common checks and the Host configuration check.
+It also skips isolation when there is only one module. A missing required layer never selects a smaller profile.
+
+For a different layout, set either property in the test project.
+The repository root can be absolute or relative to the test project and must contain `src`.
+
+```xml
+<PropertyGroup>
+  <ArchitectureTestsProfile>Modular</ArchitectureTestsProfile>
+  <ArchitectureTestsRoot>../..</ArchitectureTestsRoot>
+</PropertyGroup>
 ```
 
-## Usage
+## Checks
 
-### Basic usage
+Seven ArchUnitNET rules inspect compiled types. The suite checks the assembly identities behind reported violations
+because different assemblies can contain generated types with identical names.
+External abstractions remain available. Module isolation separately checks the compiled assembly references
+between internal layers of different modules.
 
-```csharp
-// Add a basic example here
-```
+| Source | Forbidden type dependencies | Allowed direct project references in Modular |
+| --- | --- | --- |
+| Contracts | Internal module layers, Host, Common | None |
+| Common | All module layers and Host | None |
+| Domain | Contracts, Application, Infrastructure, Presentation, Host, Common | None |
+| Application | Contracts, Infrastructure, Presentation, Host | Own Domain and Common |
+| Infrastructure | Presentation and Host | Own Domain and Application, any Contracts, Common |
+| Presentation | Domain, Infrastructure and Host | Own Application, any Contracts, Common |
 
-### Typical scenario
+The Contracts consumer rule excludes Domain, Application and Common. Infrastructure, Presentation,
+Host and Contracts itself can use Contracts types. The direct reference check permits only Infrastructure,
+Presentation and Host to reference a Contracts project. Other Host references are unrestricted.
 
-```csharp
-// Add a realistic example here
-```
+Four project checks read literal `ProjectReference Include` values directly from each production `.csproj`.
+Paths are resolved relative to that file with either slash style, then compared by project filename.
+This includes unused and conditional declarations. Imports, properties, globs and transitive references
+are not evaluated. Place test projects under `tests`; test suffixes and explicit `IsTestProject` markers
+also exclude projects under `src`.
 
-### Advanced scenario
+The remaining two checks require the declared layer assemblies and, for Modular, both
+`<Host>.Configurations.Modules.<Module>ModuleConfiguration` and its source file under
+`src/<Host>/Configurations/Modules/<Module>ModuleConfiguration.cs`.
 
-```csharp
-// Add an advanced example here if needed
-```
+## Build integration
 
-## Configuration
+NuGet imports `build/PANiXiDA.Core.ArchitectureTests.targets` for a direct reference.
+It activates for C# test builds referencing `xunit.v3` or `xunit.v3.mtp-v2`, skips design-time builds,
+and copies one generated class into the intermediate directory. The SDK emits discovery settings as assembly metadata.
+Keep SDK assembly info generation enabled. The source tree and test binaries must be available when running tests.
 
-Describe configuration only if the package actually requires it.
-
-Possible topics:
-
-* environment variables;
-* `appsettings.json`;
-* feature flags;
-* external services;
-* secrets;
-* runtime prerequisites.
-
-If the package does not require runtime configuration, say so explicitly.
-
-## Project Structure
-
-```text
-.
-├── src/
-│   └── <ProjectName>/
-├── tests/
-│   └── <ProjectName>.UnitTests/
-├── .editorconfig
-├── .gitattributes
-├── .gitignore
-├── Directory.Build.props
-├── Directory.Build.targets
-├── Directory.Packages.props
-├── global.json
-├── version.json
-├── LICENSE
-└── README.md
-```
-
-### Main repository files
-
-* `src/` — source code
-* `tests/` — automated tests
-* `Directory.Build.props` — shared MSBuild settings
-* `Directory.Build.targets` — shared build / packaging settings
-* `Directory.Packages.props` — centralized package versions
-* `global.json` — SDK and tooling configuration
-* `version.json` — versioning configuration
-* `README.md` — package overview and usage documentation
+Standard API and template projects already reference production projects. For projects outside that reference set,
+the target restores and builds the missing inputs and copies their assemblies into the test output.
+It does not edit project files or the solution. For this fallback, place `Directory.Build.props` at the repository
+root, use `tests/<project>`, or specify `ArchitectureTestsRoot` explicitly.
 
 ## Development
 
-### Build
-
 ```bash
 dotnet restore
-dotnet build --configuration Release
+dotnet format --verify-no-changes --severity warn --no-restore
+dotnet build -c Release --no-restore
+dotnet test -c Release --no-build
+dotnet pack src/PANiXiDA.Core.ArchitectureTests -c Release --no-build
 ```
 
-### Format
-
-```bash
-dotnet format
-```
-
-### Test
-
-```bash
-dotnet test --configuration Release
-```
-
-### Pack
-
-```bash
-dotnet pack --configuration Release
-```
-
-### Continuous integration
-
-Every pull request and push to `main` runs formatting, tests, and mandatory
-SonarQube analysis. Publishing from `main` starts only after the SonarQube
-Quality Gate succeeds.
-
-### Full local validation
-
-```bash
-dotnet restore
-dotnet format
-dotnet build --configuration Release
-dotnet test --configuration Release
-dotnet pack --configuration Release
-```
-
-### Tooling and conventions
-
-This repository uses:
-
-* .NET 10
-* Nullable enabled
-* Implicit usings enabled
-* Central package management
-* GitHub Actions
-* SonarQube
-* Nerdbank.GitVersioning
-
-Add more items only if they are actually relevant for the repository.
-
-## API / Contracts / Examples
-
-Describe the public API surface here.
-
-Suggested structure:
-
-* core abstractions;
-* main entry points;
-* key extension methods;
-* important behavioral notes;
-* typical integration examples.
-
-## Roadmap / TODO
-
-Potential future improvements:
-
-* item 1;
-* item 2;
-* item 3.
-
-Remove this section if it does not provide value.
-
-## Contributing
-
-Contributions are welcome.
-
-### General rules
-
-* keep the public API intentional;
-* avoid unnecessary dependencies;
-* preserve repository conventions;
-* do not introduce breaking changes without review;
-* keep documentation updated.
-
-### Code style
-
-* follow the repository `.editorconfig`;
-* prefer readable and explicit code;
-* keep naming consistent with the existing codebase.
-
-### Tests
-
-* add or update tests for meaningful behavior changes;
-* cover both success and failure scenarios where applicable;
-* add regression tests for bug fixes.
-
-### Validation before completion
-
-Run:
-
-```bash
-dotnet restore
-dotnet format
-dotnet build --configuration Release
-dotnet test --configuration Release
-```
+Unit tests cover the dependency matrix and discovery. Integration tests compile temporary repositories
+and install a real NuGet package. CI limits test discovery to `tests/` and measures the exact package assembly
+because its name also ends in `Tests`. The SonarQube Quality Gate is required before publication from `main`.
 
 ## License
 
-This project is licensed under the <LicenseName> license.
-
-See the [LICENSE](LICENSE) file for details.
-
-## Maintainers / Contacts
-
-Maintained by <Author / Team / Organization>.
-
-For questions or improvements, use:
-
-* GitHub Issues
-* Pull Requests
-* GitHub Discussions, if enabled
+[Apache-2.0](LICENSE)

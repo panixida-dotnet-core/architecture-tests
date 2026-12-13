@@ -1,3 +1,4 @@
+using PANiXiDA.Core.ArchitectureTests.Discovery;
 using PANiXiDA.Core.ArchitectureTests.Validation;
 
 namespace PANiXiDA.Core.ArchitectureTests.Profiles;
@@ -5,11 +6,14 @@ namespace PANiXiDA.Core.ArchitectureTests.Profiles;
 internal sealed record ArchitectureProfile(
     Layer[] RequiredLayers,
     int MinimumModules,
-    bool RequiresCommon,
+    Layer HostLayer,
+    Layer? SharedLayer,
     string? ConfigurationNamespace)
 {
     internal const string SourceDirectory = "src";
 
+    private const string ConfigurationSuffix = "ModuleConfiguration";
+    private const string SourceExtension = ".cs";
     private const string ModularDirectory = "Modules";
     private const string TemplateDirectory = "Module";
     private const string ModularName = "Modular";
@@ -18,14 +22,25 @@ internal sealed record ArchitectureProfile(
     internal static ArchitectureProfile Modular { get; } = new(
         [Layer.Contracts, Layer.Domain, Layer.Application, Layer.Infrastructure, Layer.Presentation],
         MinimumModules: 2,
-        RequiresCommon: true,
+        HostLayer: Layer.Host,
+        SharedLayer: Layer.Common,
         ConfigurationNamespace: "Configurations.Modules");
 
     internal static ArchitectureProfile Template { get; } = new(
         [Layer.Domain, Layer.Application, Layer.Infrastructure, Layer.Presentation],
         MinimumModules: 1,
-        RequiresCommon: false,
+        HostLayer: Layer.Host,
+        SharedLayer: null,
         ConfigurationNamespace: null);
+
+    internal bool RequiresCommon => SharedLayer.HasValue;
+
+    internal (string TypeName, string FilePath) ConfigurationFor(ProductionProject host, string module)
+    {
+        var name = module[(module.LastIndexOf('.') + 1)..] + ConfigurationSuffix;
+        var directory = ConfigurationNamespace!.Replace('.', Path.DirectorySeparatorChar);
+        return ($"{host.Name}.{ConfigurationNamespace}.{name}", Path.Combine(host.SourceRoot, host.Name, directory, name + SourceExtension));
+    }
 
     internal static ArchitectureProfile Select(string source, string name)
     {

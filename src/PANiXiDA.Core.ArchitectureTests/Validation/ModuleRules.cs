@@ -6,9 +6,6 @@ namespace PANiXiDA.Core.ArchitectureTests.Validation;
 
 internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string, Assembly>> assemblies)
 {
-    private const string ConfigurationSuffix = "ModuleConfiguration";
-    private const string SourceExtension = ".cs";
-
     internal void CheckIsolation()
     {
         if (catalog.Modules.Length < catalog.Profile.MinimumModules)
@@ -34,18 +31,14 @@ internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string
     internal void CheckConfigurations()
     {
         var host = catalog.Host;
-        var configurationNamespace = catalog.Profile.ConfigurationNamespace!;
-        var directory = Path.Combine(host.Directory, configurationNamespace.Replace('.', Path.DirectorySeparatorChar));
         foreach (var module in catalog.Modules)
         {
-            var name = module[(module.LastIndexOf('.') + 1)..] + ConfigurationSuffix;
-            var type = $"{host.Name}.{configurationNamespace}.{name}";
+            var (type, path) = catalog.Profile.ConfigurationFor(host, module);
             if (assemblies.Value[host.Name].GetType(type) == null)
             {
                 throw new InvalidOperationException($"Module '{module}' must declare '{type}'.");
             }
 
-            var path = Path.Combine(directory, name + SourceExtension);
             if (!File.Exists(path))
             {
                 throw new InvalidOperationException($"Module '{module}' configuration must reside at '{path}'.");

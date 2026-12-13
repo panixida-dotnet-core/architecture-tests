@@ -34,7 +34,7 @@ internal static class Repository
             .Where(path => !Path.GetRelativePath(source, path).Split(Path.DirectorySeparatorChar)
                 .Any(segment => segment is BuildOutput or IntermediateOutput))
             .Order(StringComparer.Ordinal)
-            .Select(ProductionProject.Read)
+            .Select(path => ProductionProject.Read(path, source))
             .OfType<ProductionProject>()];
     }
 }

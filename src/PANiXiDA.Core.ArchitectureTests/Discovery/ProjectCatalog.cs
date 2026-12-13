@@ -13,7 +13,7 @@ internal sealed class ProjectCatalog
             .Distinct(StringComparer.Ordinal)];
         if (Modules.Length == 0)
         {
-            throw new InvalidOperationException("No modules discovered in production projects under src.");
+            throw new InvalidOperationException($"No modules discovered in production projects under {ArchitectureProfile.SourceDirectory}.");
         }
     }
 
@@ -23,9 +23,9 @@ internal sealed class ProjectCatalog
 
     internal string[] Modules { get; }
 
-    internal ProductionProject Host => SingleProject(Layer.Host);
+    internal ProductionProject Host => SingleProject(Profile.HostLayer);
 
-    internal ProductionProject Common => Require($"{Host.Prefix}.{Layer.Common}");
+    internal ProductionProject Common => Require($"{Host.Prefix}.{Profile.SharedLayer}");
 
     internal IEnumerable<ProductionProject> ModuleProjects =>
         Projects.Values.Where(project => Profile.RequiredLayers.Contains(project.Layer));
