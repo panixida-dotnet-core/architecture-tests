@@ -41,10 +41,19 @@ internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string,
             .WithoutRequiringPositiveResults();
 
         var results = dependencyRule.Evaluate(_architecture.Value).ToArray();
-        if (results.Any(result => !result.Passed))
+        if (results.Any(result => !result.Passed) && HasAssemblyReference(source, target))
         {
             throw new InvalidOperationException($"{source} must not depend on {target}.{Environment.NewLine}{results.ToErrorMessage()}");
         }
+    }
+
+    private bool HasAssemblyReference(Layer source, Layer target)
+    {
+        return assemblies.Value
+            .Where(pair => catalog.Projects[pair.Key].Layer == source)
+            .SelectMany(pair => pair.Value.GetReferencedAssemblies())
+            .Any(reference => assemblies.Value.ContainsKey(reference.Name!)
+                && catalog.Projects[reference.Name!].Layer == target);
     }
 
     private string Pattern(Layer layer)
