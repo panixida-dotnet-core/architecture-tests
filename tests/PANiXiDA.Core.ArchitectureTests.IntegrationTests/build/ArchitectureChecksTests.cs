@@ -36,6 +36,30 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A test project using only xunit.v3.mtp-v2 does not register architecture checks")]
+    public async Task PackageReference_WithoutDirectXunitV3Reference_SkipsGeneration()
+    {
+        using var repository = new SampleRepository("Consumer");
+        var feed = Path.Combine(repository.Root, "feed");
+        var version = InspectPackage(await PackAsync(feed));
+        File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <IsTestProject>true</IsTestProject>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.0" />
+                <PackageReference Include="{PackageId}" Version="{version}" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        await DotNet.RunAsync(repository.Tests, "build", "--source", feed, "--source", NuGetSource);
+
+        Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Architecture checks can read Host when a project reference disables copying its output")]
     [InlineData("ReferenceOutputAssembly")]
     [InlineData("Private")]

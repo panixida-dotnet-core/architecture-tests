@@ -2,8 +2,7 @@
   <Target Name="PANiXiDAArchitectureChecks"
           BeforeTargets="GetAssemblyAttributes;CoreCompile"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
-            and (@(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))
-              or @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3.mtp-v2')))">
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
     <PropertyGroup>
       <_ArchitectureRoot Condition="'$(ArchitectureTestsRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(ArchitectureTestsRoot)'))</_ArchitectureRoot>
       <_ArchitectureRoot Condition="'$(_ArchitectureRoot)' == '' and '$(DirectoryBuildPropsPath)' != ''">$([System.IO.Path]::GetDirectoryName('$(DirectoryBuildPropsPath)'))</_ArchitectureRoot>

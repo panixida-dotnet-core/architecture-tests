@@ -10,7 +10,7 @@ Each check appears as a separate xUnit test, with the offending project, type or
 
 ## Installation
 
-Add a single direct reference to **one existing C# .NET 10 xUnit v3 test project**.
+Add the package to **one existing C# .NET 10 test project** that directly references `xunit.v3`.
 Use the version from your feed. For example, with Central Package Management and version overrides enabled, build a local package with `dotnet pack src/PANiXiDA.Core.ArchitectureTests -p:PackageVersion=1.0.0-local -o ./feed`, then use that feed during restore.
 
 ```xml
@@ -86,7 +86,7 @@ The remaining two checks require the declared layer assemblies and, for Modular,
 ## Build integration
 
 NuGet imports `build/PANiXiDA.Core.ArchitectureTests.targets` for a direct reference.
-It activates for C# test builds referencing `xunit.v3` or `xunit.v3.mtp-v2`, skips design-time builds,
+It activates for C# test builds with a direct `xunit.v3` package reference, skips design-time builds,
 and copies one generated class into the intermediate directory. The SDK emits discovery settings as assembly metadata.
 Keep SDK assembly info generation enabled. The source tree and test binaries must be available when running tests.
 
