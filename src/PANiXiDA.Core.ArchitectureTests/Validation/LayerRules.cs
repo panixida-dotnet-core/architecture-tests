@@ -11,7 +11,9 @@ namespace PANiXiDA.Core.ArchitectureTests.Validation;
 
 internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string, System.Reflection.Assembly>> assemblies)
 {
-    private readonly Lazy<Architecture> _architecture = new(() => new ArchLoader().LoadAssemblies([.. assemblies.Value.Values]).Build());
+    private readonly Lazy<Architecture> _architecture = new(() => new ArchLoader()
+        .LoadAssemblies([.. assemblies.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)])
+        .Build());
 
     internal void Check(ArchitectureRule rule)
     {
@@ -32,8 +34,10 @@ internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string,
 
     private void CheckDependency(Layer source, Layer target)
     {
-        IArchRule dependencyRule = Types().That().ResideInAssemblyMatching(Pattern(source))
-            .Should().NotDependOnAny(Types().That().ResideInAssemblyMatching(Pattern(target)))
+        var sources = Types().That().ResideInAssemblyMatching(Pattern(source)).As($"{source} layer");
+        var targets = Types().That().ResideInAssemblyMatching(Pattern(target)).As($"{target} layer");
+        IArchRule dependencyRule = Types().That().Are(sources)
+            .Should().NotDependOnAny(targets)
             .WithoutRequiringPositiveResults();
 
         var results = dependencyRule.Evaluate(_architecture.Value).ToArray();

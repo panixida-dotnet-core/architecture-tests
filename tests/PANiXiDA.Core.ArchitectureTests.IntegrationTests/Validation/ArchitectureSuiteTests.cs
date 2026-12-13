@@ -14,6 +14,9 @@ public sealed class ArchitectureSuiteTests
         repository.AddDependency("Orders.Application", "Orders.Domain");
         File.WriteAllText(Path.Combine(repository.Host, "Wolverine.g.cs"),
             "namespace Generated; public sealed class Handler { public Allowed.Orders.Contracts.Marker Message { get; set; } }");
+        const string Generated = "namespace JasperFx.Generated; internal sealed class DiscoveredEventModels { public static DiscoveredEventModels Create() => new(); }";
+        File.WriteAllText(Path.Combine(repository.Host, "Events.g.cs"), Generated);
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Infrastructure"), "Events.g.cs"), Generated);
         await repository.BuildAsync();
 
         var suite = repository.Discover();
