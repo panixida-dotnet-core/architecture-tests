@@ -59,7 +59,7 @@ jobs:
           run: |
             set -euo pipefail
             cat tests-report/coverage/Summary.txt
-            grep 'covered="false"\|coveredBranches=' tests-report/coverage/SonarQube.xml | grep -vE 'branchesToCover="([0-9]+)" coveredBranches="\1"' || true
+            grep '<file path=\|covered="false"\|coveredBranches=' tests-report/coverage/SonarQube.xml | grep -vE 'branchesToCover="([0-9]+)" coveredBranches="\1"' || true
             for metric in Line Branch; do
               value=$(grep -Po "^\s*${metric} coverage:\s+\K[\d.]+" tests-report/coverage/Summary.txt)
               awk -v score="$value" -v target="${THRESHOLD:?}" 'BEGIN { exit (score+0 < target+0) }'
@@ -109,6 +109,7 @@ jobs:
             if [[ "$REPOSITORY" == tactical-heroes/api ]]; then
               dotnet test --project "$project" --report-trx --results-directory "$RUNNER_TEMP/old" --filter-method '*.DomainLayer_Should_NotDependOnOuterLayers_When_Validated' '*.ContractsLayer_Should_NotDependOnModuleLayersOrHost_When_Validated' '*.ApplicationLayer_Should_DependOnlyOnDomainAndSharedAbstractions_When_Validated' '*.InfrastructureLayer_Should_NotDependOnPresentationOrHost_When_Validated' '*.PresentationLayer_Should_NotDependOnDomainInfrastructureOrHost_When_Validated' '*.ContractsLayer_Should_OnlyBeUsedByInfrastructurePresentationAndHost_When_Validated' '*.CommonLayer_Should_NotDependOnModuleLayersOrHost_When_Validated' '*.Modules_Should_HaveHostConfigurationsInModulesDirectory_When_Discovered' '*.ModuleLayers_Should_NotDependOnOtherModuleInternals_When_Validated' '*.Modules_Should_HaveAllExpectedLayerAssemblies_When_Discovered' '*.ModuleProjectReferences_Should_FollowAllowedDependencies_When_Validated' '*.ContractsProjects_Should_NotReferenceOtherProjects_When_Validated' '*.ProjectReferences_Should_UseContractsOnlyFromInfrastructurePresentationAndHost_When_Validated' '*.CommonProject_Should_NotReferenceOtherProjects_When_Validated'
             fi
+            unzip -l "$RUNNER_TEMP"/feed/*.nupkg
             version=$(basename "$RUNNER_TEMP"/feed/*.nupkg .nupkg)
             version=${version#PANiXiDA.Core.ArchitectureTests.}
             sed -i "/<\/Project>/i\    <ItemGroup><PackageReference Include=\"PANiXiDA.Core.ArchitectureTests\" VersionOverride=\"$version\" PrivateAssets=\"all\" /></ItemGroup>" "$project"

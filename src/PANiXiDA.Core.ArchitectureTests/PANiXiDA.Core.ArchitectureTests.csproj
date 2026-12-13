@@ -21,8 +21,9 @@
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>
+
     <ItemGroup>
         <None Update="build/$(PackageId).targets;build/ArchitectureChecks.cs.txt"
-              Pack="true" PackagePath="build/" />
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
     </ItemGroup>
 </Project>
