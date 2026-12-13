@@ -13,6 +13,9 @@ public sealed class DirectProjectReferencesTests
             var project = Path.Combine(root.FullName, "Orders.Infrastructure.csproj");
             File.WriteAllText(project, """
                 <Project>
+                  <PropertyGroup>
+                    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+                  </PropertyGroup>
                   <ItemGroup>
                     <ProjectReference Include="Orders.Application.csproj" Condition="'$(Configuration)' == 'Debug'" />
                     <ProjectReference Include="Orders.Domain.csproj" ReferenceOutputAssembly="false" />
@@ -26,7 +29,9 @@ public sealed class DirectProjectReferencesTests
             var references = DirectProjectReferences.Read(project, "Release");
 
             references.ShouldBe([Path.Combine(root.FullName, "Sub", "Orders.Domain.csproj")]);
-            DirectProjectReferences.Read(project, "Debug").ShouldContain(Path.Combine(root.FullName, "Orders.Application.csproj"));
+            var defaults = DirectProjectReferences.Read(project, string.Empty);
+            defaults.ShouldContain(Path.Combine(root.FullName, "Orders.Application.csproj"));
+            DirectProjectReferences.Read(project, "Debug").ShouldBe(defaults);
         }
         finally
         {

@@ -15,15 +15,26 @@ public sealed class ProjectReferenceRulesTests
     public void Validate_WithMissingDirectReference_NamesBothProjects(string source, string target, bool template)
     {
         using var repository = new SampleRepository("App", template);
-        var path = repository.ProjectFile($"Orders.{source}");
-        var project = XDocument.Load(path);
-        project.Descendants("ProjectReference").Single(reference =>
-            Path.GetFileName((string)reference.Attribute("Include")!) == $"App.Orders.{target}.csproj").Remove();
-        project.Save(path);
+        repository.RemoveReference($"Orders.{source}", $"Orders.{target}");
 
         var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
 
         error.Message.ShouldBe($"App.Orders.{source} must directly reference App.Orders.{target}.");
+    }
+
+    [Fact(DisplayName = "A successful build with a transitive Domain dependency still needs a direct Infrastructure reference")]
+    public async Task Validate_WithTransitiveCompilerReference_FailsDespiteSuccessfulBuild()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        repository.RemoveReference("Orders.Infrastructure", "Orders.Domain");
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Infrastructure"), "Dependency.cs"),
+            "namespace App.Orders.Infrastructure; public sealed class Dependency { public App.Orders.Domain.Marker Value { get; set; } }");
+        await repository.BuildAsync();
+        var suite = ArchitectureSuite.Discover(repository.Tests, repository.Output, "", "", "Debug");
+
+        var error = Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldBe("App.Orders.Infrastructure must directly reference App.Orders.Domain.");
     }
 
     [Fact(DisplayName = "A same-named project outside the module cannot supply a required edge")]

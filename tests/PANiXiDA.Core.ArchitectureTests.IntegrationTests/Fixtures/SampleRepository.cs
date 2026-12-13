@@ -57,6 +57,15 @@ internal sealed class SampleRepository : IDisposable
         return Path.Combine(ProjectDirectory(suffix), $"{_product}.{suffix}{ProjectSuffix}");
     }
 
+    internal void RemoveReference(string source, string target)
+    {
+        var path = ProjectFile(source);
+        var project = XDocument.Load(path);
+        var relativePath = Path.GetRelativePath(ProjectDirectory(source), ProjectFile(target));
+        project.Descendants("ProjectReference").Single(item => (string?)item.Attribute("Include") == relativePath).Remove();
+        project.Save(path);
+    }
+
     internal void AddDependency(string source, string target)
     {
         var name = $"{_product}.{source}";
