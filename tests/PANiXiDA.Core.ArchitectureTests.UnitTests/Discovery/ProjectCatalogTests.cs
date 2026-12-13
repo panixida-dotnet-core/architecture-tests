@@ -42,6 +42,6 @@ public sealed class ProjectCatalogTests
 
     private static ProductionProject Project(string name)
     {
-        return new ProductionProject(name, ".", ProductionProject.IdentifyLayer(name), []);
+        return new ProductionProject(name + ".csproj", ".", ProductionProject.IdentifyLayer(name), []);
     }
 }

@@ -30,10 +30,10 @@ public enum ArchitectureRule
     /// <summary>Module layers should not depend on other module internals when validated.</summary>
     ModuleIsolation,
 
-    /// <summary>Modules should have all expected layer assemblies when discovered.</summary>
+    /// <summary>Modules must have all required layer assemblies and solution projects.</summary>
     ModuleCompleteness,
 
-    /// <summary>Module project references should follow allowed dependencies when validated.</summary>
+    /// <summary>Module project references must satisfy required and allowed dependencies.</summary>
     ModuleReferences,
 
     /// <summary>Contracts projects should not reference other projects when validated.</summary>

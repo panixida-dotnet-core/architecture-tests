@@ -56,7 +56,7 @@ public sealed class ArchitectureProfileTests
     [Fact(DisplayName = "Module configuration names and paths are derived from the host and the short module name")]
     public void ConfigurationFor_WithNestedModulePrefix_UsesHostSourceLocation()
     {
-        var host = new ProductionProject("Shop.Host", "src", Layer.Host, []);
+        var host = new ProductionProject("Shop.Host.csproj", "src", Layer.Host, []);
 
         var (type, path) = ArchitectureProfile.Modular.ConfigurationFor(host, "Shop.Sales.Orders");
 

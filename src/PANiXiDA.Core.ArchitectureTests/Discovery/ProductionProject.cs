@@ -3,7 +3,7 @@ using PANiXiDA.Core.ArchitectureTests.Profiles;
 
 namespace PANiXiDA.Core.ArchitectureTests.Discovery;
 
-internal sealed record ProductionProject(string Name, string SourceRoot, Layer Layer, string[] References)
+internal sealed record ProductionProject(string FilePath, string SourceRoot, Layer Layer, string[] References)
 {
     private const string TestProperty = "IsTestProject";
     private const string ReferenceElement = "ProjectReference";
@@ -16,7 +16,14 @@ internal sealed record ProductionProject(string Name, string SourceRoot, Layer L
     private static readonly Dictionary<string, Layer> Layers =
         Enum.GetValues<Layer>().ToDictionary(layer => layer.ToString(), StringComparer.Ordinal);
 
+    internal string Name { get; } = Path.GetFileNameWithoutExtension(FilePath);
+
     internal string Prefix => Name[..Name.LastIndexOf('.')];
+
+    internal bool IsListedIn(IEnumerable<string> paths)
+    {
+        return paths.Any(path => Path.GetRelativePath(FilePath, path) == ".");
+    }
 
     internal static ProductionProject? Read(string projectFile, string sourceRoot)
     {
@@ -40,7 +47,7 @@ internal sealed record ProductionProject(string Name, string SourceRoot, Layer L
             .Cast<string>()
             .ToArray();
 
-        return new ProductionProject(name, sourceRoot, IdentifyLayer(name), references);
+        return new ProductionProject(projectFile, sourceRoot, IdentifyLayer(name), references);
     }
 
     internal static Layer IdentifyLayer(string name)

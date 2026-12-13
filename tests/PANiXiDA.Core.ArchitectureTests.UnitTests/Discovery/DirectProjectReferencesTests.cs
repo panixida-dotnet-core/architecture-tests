@@ -1,0 +1,36 @@
+using PANiXiDA.Core.ArchitectureTests.Discovery;
+
+namespace PANiXiDA.Core.ArchitectureTests.UnitTests.Discovery;
+
+public sealed class DirectProjectReferencesTests
+{
+    [Fact(DisplayName = "Only active direct compiler references to the exact project count")]
+    public void Read_WithConditionalAndBuildOnlyItems_UsesEvaluatedPaths()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var project = Path.Combine(root.FullName, "Orders.Infrastructure.csproj");
+            File.WriteAllText(project, """
+                <Project>
+                  <ItemGroup>
+                    <ProjectReference Include="Orders.Application.csproj" Condition="'$(Configuration)' == 'Debug'" />
+                    <ProjectReference Include="Orders.Domain.csproj" ReferenceOutputAssembly="false" />
+                    <ProjectReference Include="Other.csproj" />
+                    <ProjectReference Remove="Other.csproj" />
+                    <ProjectReference Include="Sub/Orders.Domain.csproj" ReferenceOutputAssembly="true" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            var references = DirectProjectReferences.Read(project, "Release");
+
+            references.ShouldBe([Path.Combine(root.FullName, "Sub", "Orders.Domain.csproj")]);
+            DirectProjectReferences.Read(project, "Debug").ShouldContain(Path.Combine(root.FullName, "Orders.Application.csproj"));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+}

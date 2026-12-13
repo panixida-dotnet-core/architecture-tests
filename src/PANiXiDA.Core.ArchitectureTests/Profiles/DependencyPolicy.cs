@@ -27,6 +27,17 @@ internal static class DependencyPolicy
         return layer is Layer.Infrastructure or Layer.Presentation or Layer.Host;
     }
 
+    internal static Layer[] RequiredTargets(Layer source)
+    {
+        return source switch
+        {
+            Layer.Application => [Layer.Domain],
+            Layer.Infrastructure => [Layer.Domain, Layer.Application],
+            Layer.Presentation => [Layer.Application],
+            _ => []
+        };
+    }
+
     internal static bool Allows(ProductionProject source, string target, string? common)
     {
         if (source.Layer is Layer.Contracts or Layer.Domain)
@@ -44,12 +55,6 @@ internal static class DependencyPolicy
             return CanUseContracts(source.Layer);
         }
 
-        return source.Layer switch
-        {
-            Layer.Application => target == $"{source.Prefix}.{Layer.Domain}",
-            Layer.Infrastructure => target == $"{source.Prefix}.{Layer.Domain}" || target == $"{source.Prefix}.{Layer.Application}",
-            Layer.Presentation => target == $"{source.Prefix}.{Layer.Application}",
-            _ => false
-        };
+        return RequiredTargets(source.Layer).Any(layer => target == $"{source.Prefix}.{layer}");
     }
 }

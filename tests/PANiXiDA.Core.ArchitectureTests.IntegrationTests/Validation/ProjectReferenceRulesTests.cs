@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using PANiXiDA.Core.ArchitectureTests.IntegrationTests.Fixtures;
 using PANiXiDA.Core.ArchitectureTests.Validation;
 
@@ -5,6 +6,39 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Validation;
 
 public sealed class ProjectReferenceRulesTests
 {
+    [Theory(DisplayName = "A module needs every direct edge even when another project supplies a transitive path")]
+    [InlineData("Application", "Domain", false)]
+    [InlineData("Infrastructure", "Domain", false)]
+    [InlineData("Infrastructure", "Application", false)]
+    [InlineData("Presentation", "Application", false)]
+    [InlineData("Infrastructure", "Application", true)]
+    public void Validate_WithMissingDirectReference_NamesBothProjects(string source, string target, bool template)
+    {
+        using var repository = new SampleRepository("App", template);
+        var path = repository.ProjectFile($"Orders.{source}");
+        var project = XDocument.Load(path);
+        project.Descendants("ProjectReference").Single(reference =>
+            Path.GetFileName((string)reference.Attribute("Include")!) == $"App.Orders.{target}.csproj").Remove();
+        project.Save(path);
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldBe($"App.Orders.{source} must directly reference App.Orders.{target}.");
+    }
+
+    [Fact(DisplayName = "A different module cannot replace a required reference to the module's own layer")]
+    public void Validate_WithForeignApplication_ReportsMissingAndForbiddenTargets()
+    {
+        using var repository = new SampleRepository("App");
+        var path = repository.ProjectFile("Orders.Infrastructure");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("Orders.Application", "Shipping.Application", StringComparison.Ordinal));
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldContain("App.Orders.Infrastructure must directly reference App.Orders.Application.");
+        error.Message.ShouldContain("App.Orders.Infrastructure must not reference App.Shipping.Application.");
+    }
+
     [Fact(DisplayName = "Raw forbidden includes fail before compilation even if unused or conditional")]
     public void Validate_WithUnusedReferences_ReportsDirectEdges()
     {
