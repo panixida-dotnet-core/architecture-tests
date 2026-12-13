@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using ArchUnitNET.Fluent;
 using ArchUnitNET.Fluent.Extensions;
 using ArchUnitNET.Loader;
 using PANiXiDA.Core.ArchitectureTests.Discovery;
@@ -36,7 +35,7 @@ internal sealed class LayerRules(ProjectCatalog catalog, Lazy<Dictionary<string,
     {
         var sources = Types().That().ResideInAssemblyMatching(Pattern(source)).As($"{source} layer");
         var targets = Types().That().ResideInAssemblyMatching(Pattern(target)).As($"{target} layer");
-        IArchRule dependencyRule = Types().That().Are(sources)
+        var dependencyRule = Types().That().Are(sources)
             .Should().NotDependOnAny(targets)
             .WithoutRequiringPositiveResults();
 

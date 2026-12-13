@@ -5,6 +5,9 @@
             and (@(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))
               or @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3.mtp-v2')))">
     <PropertyGroup>
+      <_ArchitectureRoot Condition="'$(ArchitectureTestsRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(ArchitectureTestsRoot)'))</_ArchitectureRoot>
+      <_ArchitectureRoot Condition="'$(_ArchitectureRoot)' == '' and '$(DirectoryBuildPropsPath)' != ''">$([System.IO.Path]::GetDirectoryName('$(DirectoryBuildPropsPath)'))</_ArchitectureRoot>
+      <_ArchitectureRoot Condition="'$(_ArchitectureRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '../..'))</_ArchitectureRoot>
       <_ArchitectureChecksFile>$(IntermediateOutputPath)PANiXiDA.ArchitectureChecks.g.cs</_ArchitectureChecksFile>
     </PropertyGroup>
     <ItemGroup>
@@ -18,5 +21,22 @@
       <Compile Include="$(_ArchitectureChecksFile)" />
       <FileWrites Include="$(_ArchitectureChecksFile)" />
     </ItemGroup>
+  </Target>
+  <Target Name="PANiXiDABuildUnreferencedProjects"
+          BeforeTargets="CopyFilesToOutputDirectory"
+          Condition="'$(_ArchitectureChecksFile)' != '' and Exists('$(_ArchitectureRoot)/src')">
+    <ItemGroup>
+      <_ArchitectureProject Include="$(_ArchitectureRoot)/src/**/*.csproj"
+                            Exclude="$(_ArchitectureRoot)/src/**/obj/**;$(_ArchitectureRoot)/src/**/bin/**;$(_ArchitectureRoot)/src/**/*Tests.csproj" />
+      <_ArchitectureProject Remove="@(ProjectReference)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+      <_ArchitectureProject Remove="$(MSBuildProjectFullPath)" />
+    </ItemGroup>
+    <MSBuild Projects="@(_ArchitectureProject)" Targets="Restore" />
+    <MSBuild Projects="@(_ArchitectureProject)" Targets="Build" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_ArchitectureAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(_ArchitectureAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
   </Target>
 </Project>

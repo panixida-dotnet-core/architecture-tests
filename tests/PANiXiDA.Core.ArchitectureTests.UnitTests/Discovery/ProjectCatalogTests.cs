@@ -5,6 +5,9 @@ namespace PANiXiDA.Core.ArchitectureTests.UnitTests.Discovery;
 
 public sealed class ProjectCatalogTests
 {
+    private static readonly string[] TemplateProjects =
+        ["Shop.Host", "Shop.A.Application", "Shop.A.Infrastructure", "Shop.A.Domain", "Shop.A.Presentation"];
+
     [Fact(DisplayName = "A single outer layer identifies a module and reports its missing Contracts project")]
     public void Discover_WithoutAnAnchorLayer_StillRequiresEveryLayer()
     {
@@ -30,8 +33,7 @@ public sealed class ProjectCatalogTests
     [Fact(DisplayName = "An explicit profile can inspect a single four-layer module without Common")]
     public void Discover_WithTemplate_RequiresOnlyDeclaredProjects()
     {
-        var projects = new[] { "Shop.Host", "Shop.A.Application", "Shop.A.Infrastructure", "Shop.A.Domain", "Shop.A.Presentation" }
-            .Select(Project).ToArray();
+        var projects = TemplateProjects.Select(Project).ToArray();
 
         var catalog = new ProjectCatalog(projects, ArchitectureProfile.Template);
 

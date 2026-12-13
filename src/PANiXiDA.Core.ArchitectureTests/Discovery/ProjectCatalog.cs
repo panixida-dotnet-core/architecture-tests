@@ -8,10 +8,9 @@ internal sealed class ProjectCatalog
     {
         Profile = profile;
         Projects = projects.ToDictionary(project => project.Name, StringComparer.Ordinal);
-        Modules = projects.Where(project => profile.RequiredLayers.Contains(project.Layer))
+        Modules = [.. projects.Where(project => profile.RequiredLayers.Contains(project.Layer))
             .Select(project => project.Prefix)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+            .Distinct(StringComparer.Ordinal)];
         if (Modules.Length == 0)
         {
             throw new InvalidOperationException("No modules discovered in production projects under src.");

@@ -30,12 +30,11 @@ internal static class Repository
 
     internal static ProductionProject[] Discover(string source)
     {
-        return Directory.EnumerateFiles(source, ProjectPattern, SearchOption.AllDirectories)
+        return [.. Directory.EnumerateFiles(source, ProjectPattern, SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(source, path).Split(Path.DirectorySeparatorChar)
                 .Any(segment => segment is BuildOutput or IntermediateOutput))
             .Order(StringComparer.Ordinal)
             .Select(ProductionProject.Read)
-            .OfType<ProductionProject>()
-            .ToArray();
+            .OfType<ProductionProject>()];
     }
 }
