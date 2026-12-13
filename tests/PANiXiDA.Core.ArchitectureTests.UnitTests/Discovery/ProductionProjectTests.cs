@@ -15,8 +15,7 @@ public sealed class ProductionProjectTests
             File.WriteAllText(path, """
                 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
                   <ItemGroup Condition="false">
-                    <ProjectReference Include="..\Stock\Shop.Stock.Contracts.csproj" />
-                    <ProjectReference Include="./other/../Shop.Common.csproj" />
+                    <ProjectReference Include=" ..\Stock\Shop.Stock.Contracts.csproj ; ; ./other/../Shop.Common.csproj; " />
                     <ProjectReference Include=" " />
                     <ProjectReference Include="./" />
                     <ProjectReference Remove="Ignored.csproj" />

@@ -8,6 +8,7 @@ internal sealed record ProductionProject(string Name, string SourceRoot, Layer L
     private const string TestProperty = "IsTestProject";
     private const string ReferenceElement = "ProjectReference";
     private const string IncludeAttribute = "Include";
+    private const char IncludeSeparator = ';';
 
     private static readonly string[] TestSuffixes =
         [".Tests", ".UnitTests", ".IntegrationTests", ".FunctionalTests", ".ArchitectureTests"];
@@ -31,8 +32,9 @@ internal sealed record ProductionProject(string Name, string SourceRoot, Layer L
         var references = project.Descendants()
             .Where(element => element.Name.LocalName == ReferenceElement)
             .Select(element => (string?)element.Attribute(IncludeAttribute))
-            .Where(include => !string.IsNullOrWhiteSpace(include))
-            .Select(include => Path.GetFullPath(include!.Replace('\\', '/'), directory))
+            .OfType<string>()
+            .SelectMany(include => include.Split(IncludeSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(include => Path.GetFullPath(include.Replace('\\', '/'), directory))
             .Select(Path.GetFileNameWithoutExtension)
             .Where(target => !string.IsNullOrWhiteSpace(target))
             .Cast<string>()

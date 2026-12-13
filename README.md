@@ -73,7 +73,8 @@ Host and Contracts itself can use Contracts types. The direct reference check pe
 Presentation and Host to reference a Contracts project. Other Host references are unrestricted.
 
 Four project checks read literal `ProjectReference Include` values directly from each production `.csproj`.
-Paths are resolved relative to that file with either slash style, then compared by project filename.
+Each literal path in a semicolon-separated list is resolved relative to that file with either slash style,
+then compared by project filename.
 This includes unused and conditional declarations. Imports, properties, globs and transitive references
 are not evaluated. Place test projects under `tests`; test suffixes and explicit `IsTestProject` markers
 also exclude projects under `src`.

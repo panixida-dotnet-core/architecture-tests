@@ -36,6 +36,26 @@ public sealed class ProjectReferenceRulesTests
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleReferences));
     }
 
+    [Fact(DisplayName = "An allowed final project in an Include list cannot hide a forbidden dependency")]
+    public void Validate_WithMultipleProjectsInOneInclude_ReportsOnlyForbiddenReferences()
+    {
+        using var repository = new SampleRepository("App");
+        var directory = repository.ProjectDirectory("Orders.Application");
+        File.WriteAllText(Path.Combine(directory, "App.Orders.Application.csproj"), """
+            <Project>
+              <ItemGroup>
+                <ProjectReference Include="../App.Shipping.Infrastructure/App.Shipping.Infrastructure.csproj;..\App.Orders.Domain\App.Orders.Domain.csproj" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var suite = repository.Discover();
+
+        var error = Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleReferences));
+        error.Message.ShouldContain("App.Shipping.Infrastructure");
+        error.Message.ShouldNotContain("App.Orders.Domain");
+    }
+
     [Fact(DisplayName = "Host is unrestricted while other production projects cannot consume contracts")]
     public void Validate_WithAdditionalProductionProject_DistinguishesHostAndTests()
     {
