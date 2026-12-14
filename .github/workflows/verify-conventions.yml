@@ -1,0 +1,77 @@
+name: Architecture package verification
+on:
+  push:
+    branches: [validation/test-conventions-and-di]
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 8ae9421b0a52d84e8a5dd876e8a25c15096f76e6
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack all extensions
+        run: |
+          git rev-parse HEAD
+          dotnet restore
+          dotnet build --no-restore -c Release
+          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed"
+          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: 47769cb81e07c1b11fbbe3524d81473d96a0daab
+          path: consumer
+          persist-credentials: false
+      - name: Configure local package versions in a disposable API tree
+        run: |
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          project=$(echo tests/*.ArchitectureTests/*.csproj)
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
+          export VERSION=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version=os.environ["VERSION"]
+          props=Path("Directory.Packages.props")
+          proj=next(Path("tests").glob("*.ArchitectureTests/*.csproj"))
+          base="PANiXiDA.Core.ArchitectureTests"
+          exts=["TestConventions","DependencyInjection"]
+          versions=re.sub(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
+          props.write_text(versions.replace("</ItemGroup>", "".join(f'<PackageVersion Include="{base}.{e}" Version="{version}" />\n' for e in exts)+"</ItemGroup>",1))
+          proj.write_text(proj.read_text().replace("</ItemGroup>", "".join(f'<PackageReference Include="{base}.{e}" PrivateAssets="all" />\n' for e in exts)+"</ItemGroup>",1))
+          settings=proj.parent/"EntityFrameworkChecks.cs"
+          settings.write_text('using PANiXiDA.Core.ArchitectureTests.DependencyInjection;\n'+settings.read_text().replace('        options.Configuration["ConnectionStrings:', '''        options.AlternateEntityName = type => "Application" + type.Name;
+                  DependencyInjectionChecks.ConfigureServices(options);
+              }
+          }
+
+          public sealed partial class DependencyInjectionChecks
+          {
+              static partial void Configure(DependencyInjectionOptions options)
+              {
+                  ConfigureServices(options);
+              }
+
+              internal static void ConfigureServices(DependencyInjectionOptions options)
+              {
+                  options.Configuration["ConnectionStrings:'''))
+          print(settings.read_text())
+          PY
+          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+          grep -F "ArchitectureTests" "$(dirname "$project")/obj/project.assets.json" | grep -F "$VERSION" | head -20 || true
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+      - name: Run the installed extensions and original checks
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          project=$(echo tests/*.ArchitectureTests/*.csproj)
+          dotnet test --project "$project" --no-build --no-restore --filter-class 'PANiXiDA.Core.ArchitectureTests.Generated.*' --report-trx --results-directory "$RUNNER_TEMP/combined"
