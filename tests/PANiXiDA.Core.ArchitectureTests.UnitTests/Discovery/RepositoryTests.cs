@@ -32,5 +32,6 @@ public sealed class RepositoryTests
         Should.Throw<ArgumentException>(() => ArchitectureSuite.Discover(".", ""));
         Should.Throw<ArgumentNullException>(() => ArchitectureSuite.Discover(".", ".", null!));
         Should.Throw<ArgumentNullException>(() => ArchitectureSuite.Discover(".", ".", profile: null!));
+        Should.Throw<ArgumentNullException>(() => ArchitectureSuite.Discover(".", ".", "", "", null!));
     }
 }

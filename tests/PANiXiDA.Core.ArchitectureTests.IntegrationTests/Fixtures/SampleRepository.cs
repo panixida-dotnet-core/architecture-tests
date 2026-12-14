@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using PANiXiDA.Core.ArchitectureTests.Validation;
 
 namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Fixtures;
@@ -51,12 +52,33 @@ internal sealed class SampleRepository : IDisposable
         return Path.Combine(Root, "src", _modules, $"{_product}.{suffix}");
     }
 
+    internal string ProjectFile(string suffix)
+    {
+        return Path.Combine(ProjectDirectory(suffix), $"{_product}.{suffix}{ProjectSuffix}");
+    }
+
+    internal void RemoveReference(string source, string target)
+    {
+        var path = ProjectFile(source);
+        var project = XDocument.Load(path);
+        var relativePath = Path.GetRelativePath(ProjectDirectory(source), ProjectFile(target));
+        project.Descendants("ProjectReference").Single(item => (string?)item.Attribute("Include") == relativePath).Remove();
+        project.Save(path);
+    }
+
     internal void AddDependency(string source, string target)
     {
         var name = $"{_product}.{source}";
         var directory = source == "Common" ? Path.Combine(Root, "src", name) : ProjectDirectory(source);
-        var referencedProject = Path.Combine(ProjectDirectory(target), $"{_product}.{target}{ProjectSuffix}");
-        CreateProject(directory, name, Path.GetRelativePath(directory, referencedProject));
+        var file = Path.Combine(directory, name + ProjectSuffix);
+        var project = XDocument.Load(file);
+        var path = Path.GetRelativePath(directory, ProjectFile(target));
+        if (!project.Descendants("ProjectReference").Any(item => (string?)item.Attribute("Include") == path))
+        {
+            project.Root!.Add(new XElement("ItemGroup", new XElement("ProjectReference", new XAttribute("Include", path))));
+            project.Save(file);
+        }
+
         File.WriteAllText(Path.Combine(directory, "Dependency.cs"), $$"""
             namespace {{name}};
             public sealed class Dependency { public {{_product}}.{{target}}.Marker Value { get; set; } }
@@ -80,28 +102,35 @@ internal sealed class SampleRepository : IDisposable
 
     private void AddModule(string module, bool template)
     {
-        string[] layers = ["Domain", "Application", "Infrastructure", "Presentation"];
-        foreach (var layer in layers)
-        {
-            CreateProject(ProjectDirectory($"{module}.{layer}"), $"{_product}.{module}.{layer}");
-        }
+        AddLayer(module, "Domain");
+        AddLayer(module, "Application", "Domain");
+        AddLayer(module, "Infrastructure", "Domain", "Application");
+        AddLayer(module, "Presentation", "Application");
 
         if (template)
         {
             return;
         }
 
-        CreateProject(ProjectDirectory($"{module}.Contracts"), $"{_product}.{module}.Contracts");
+        AddLayer(module, "Contracts");
         var configurations = Directory.CreateDirectory(Path.Combine(Host, "Configurations", "Modules"));
         File.WriteAllText(Path.Combine(configurations.FullName, $"{module}ModuleConfiguration.cs"),
             $"namespace {_product}.Host.Configurations.Modules; public sealed class {module}ModuleConfiguration;");
     }
 
-    private static void CreateProject(string directory, string name, string? reference = null)
+    private void AddLayer(string module, string layer, params string[] dependencies)
+    {
+        var directory = ProjectDirectory($"{module}.{layer}");
+        var references = dependencies.Select(target => Path.GetRelativePath(directory, ProjectFile($"{module}.{target}")));
+        CreateProject(directory, $"{_product}.{module}.{layer}", [.. references]);
+    }
+
+    private static void CreateProject(string directory, string name, params string[] references)
     {
         Directory.CreateDirectory(directory);
-        var item = reference == null ? "" : $"<ItemGroup><ProjectReference Include=\"{reference}\" /></ItemGroup>";
-        File.WriteAllText(Path.Combine(directory, name + ProjectSuffix), $"<Project Sdk=\"Microsoft.NET.Sdk\">{item}</Project>");
+        var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
+            new XElement("ItemGroup", references.Select(path => new XElement("ProjectReference", new XAttribute("Include", path)))));
+        project.Save(Path.Combine(directory, name + ProjectSuffix));
         File.WriteAllText(Path.Combine(directory, "Marker.cs"), $"namespace {name}; public sealed class Marker;");
     }
 }

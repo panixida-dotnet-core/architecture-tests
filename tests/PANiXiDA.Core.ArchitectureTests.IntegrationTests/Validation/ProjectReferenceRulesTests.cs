@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using PANiXiDA.Core.ArchitectureTests.IntegrationTests.Fixtures;
 using PANiXiDA.Core.ArchitectureTests.Validation;
 
@@ -5,6 +6,87 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Validation;
 
 public sealed class ProjectReferenceRulesTests
 {
+    [Theory(DisplayName = "A module needs every direct edge even when another project supplies a transitive path")]
+    [InlineData("Application", "Domain", false)]
+    [InlineData("Infrastructure", "Domain", false)]
+    [InlineData("Infrastructure", "Application", false)]
+    [InlineData("Presentation", "Application", false)]
+    [InlineData("Infrastructure", "Application", true)]
+    public void Validate_WithMissingDirectReference_NamesBothProjects(string source, string target, bool template)
+    {
+        using var repository = new SampleRepository("App", template);
+        repository.RemoveReference($"Orders.{source}", $"Orders.{target}");
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldBe($"App.Orders.{source} must directly reference App.Orders.{target}.");
+    }
+
+    [Fact(DisplayName = "Every inner target framework must supply its own required references")]
+    public void Validate_WithFrameworkConditions_IdentifiesTheMissingInnerReference()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        var path = repository.ProjectFile("Orders.Application");
+        var project = XDocument.Load(path);
+        project.Root!.AddFirst(new XElement("PropertyGroup",
+            new XElement("TargetFramework", string.Empty),
+            new XElement("TargetFrameworks", "net9.0;net10.0")));
+        var reference = project.Descendants("ProjectReference").Single();
+        reference.SetAttributeValue("Condition", "'$(TargetFramework)' != ''");
+        project.Save(path);
+
+        repository.Discover().Validate(ArchitectureRule.ModuleReferences).ShouldBeTrue();
+
+        reference.SetAttributeValue("Condition", "'$(TargetFramework)' == 'net10.0'");
+        project.Save(path);
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+        error.Message.ShouldBe("App.Orders.Application must directly reference App.Orders.Domain for net9.0.");
+    }
+
+    [Fact(DisplayName = "A successful build with a transitive Domain dependency still needs a direct Infrastructure reference")]
+    public async Task Validate_WithTransitiveCompilerReference_FailsDespiteSuccessfulBuild()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        repository.RemoveReference("Orders.Infrastructure", "Orders.Domain");
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Infrastructure"), "Dependency.cs"),
+            "namespace App.Orders.Infrastructure; public sealed class Dependency { public App.Orders.Domain.Marker Value { get; set; } }");
+        await repository.BuildAsync();
+        var suite = ArchitectureSuite.Discover(repository.Tests, repository.Output, "", "", "Debug");
+
+        var error = Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldBe("App.Orders.Infrastructure must directly reference App.Orders.Domain.");
+    }
+
+    [Fact(DisplayName = "A same-named project outside the module cannot supply a required edge")]
+    public void Validate_WithSameNameAtDifferentPath_RejectsTheSubstitute()
+    {
+        using var repository = new SampleRepository("App", template: true);
+        var source = repository.ProjectFile("Orders.Presentation");
+        var target = Path.Combine(repository.Root, "App.Orders.Application.csproj");
+        File.WriteAllText(target, "<Project />");
+        var project = XDocument.Load(source);
+        project.Descendants("ProjectReference").Single().SetAttributeValue("Include", target);
+        project.Save(source);
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldContain("App.Orders.Presentation must directly reference App.Orders.Application.");
+    }
+
+    [Fact(DisplayName = "A different module cannot replace a required reference to the module's own layer")]
+    public void Validate_WithForeignApplication_ReportsMissingAndForbiddenTargets()
+    {
+        using var repository = new SampleRepository("App");
+        var path = repository.ProjectFile("Orders.Infrastructure");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("Orders.Application", "Shipping.Application", StringComparison.Ordinal));
+
+        var error = Should.Throw<InvalidOperationException>(() => repository.Discover().Validate(ArchitectureRule.ModuleReferences));
+
+        error.Message.ShouldContain("App.Orders.Infrastructure must directly reference App.Orders.Application.");
+        error.Message.ShouldContain("App.Orders.Infrastructure must not reference App.Shipping.Application.");
+    }
+
     [Fact(DisplayName = "Raw forbidden includes fail before compilation even if unused or conditional")]
     public void Validate_WithUnusedReferences_ReportsDirectEdges()
     {

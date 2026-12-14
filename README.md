@@ -53,22 +53,24 @@ With Central Package Management, pin the version in `Directory.Packages.props` a
 
 A module consists of projects that share a name prefix. For example, `Shop.Orders.Domain` and `Shop.Orders.Application` belong to `Shop.Orders`. Any layer required by the selected profile can identify a module.
 
-The `Modular` profile checks type dependencies and direct project references separately. In the table, “own” means the target belongs to the same module.
+Both profiles require the same four direct references in each module. The table shows the full `Modular` rules. “Own” means the target belongs to the same module. The `Template` profile does not require Contracts or Common projects.
 
-| Layer | Forbidden type dependencies | Allowed direct project references |
-| --- | --- | --- |
-| Contracts | Domain, Application, Infrastructure, Presentation, Host, Common | None |
-| Common | All module layers and Host | None |
-| Domain | Contracts, Application, Infrastructure, Presentation, Host, Common | None |
-| Application | Contracts, Infrastructure, Presentation, Host | Own Domain and Common |
-| Infrastructure | Presentation and Host | Own Domain and Application, any Contracts, Common |
-| Presentation | Domain, Infrastructure and Host | Own Application, any Contracts, Common |
+| Layer | Required direct references | Optional direct references | Forbidden type dependencies |
+| --- | --- | --- | --- |
+| Contracts | None | None | Domain, Application, Infrastructure, Presentation, Host, Common |
+| Common | None | None | All module layers and Host |
+| Domain | None | None | Contracts, Application, Infrastructure, Presentation, Host, Common |
+| Application | Own Domain | Common | Contracts, Infrastructure, Presentation, Host |
+| Infrastructure | Own Domain and Application | Any Contracts, Common | Presentation and Host |
+| Presentation | Own Application | Any Contracts, Common | Domain, Infrastructure and Host |
 
 Only Infrastructure, Presentation, and Host can reference Contracts projects directly. Contracts can use their own types. Host can reference other layers freely.
 
 ArchUnitNET checks compiled types. The package verifies assembly references before reporting a violation because generated types can share a name across assemblies. The isolation check also uses these references to detect dependencies on another module's internal layers.
 
-Project checks read literal `ProjectReference Include` paths from production `.csproj` files, including unused and conditional references. Paths are relative to the declaring project. Both slash styles and semicolon-separated lists work. The checks do not evaluate imports, properties, globs, or transitive references.
+To check required references, the suite runs `dotnet msbuild -getItem:ProjectReference` on each Application, Infrastructure, and Presentation project in the test build configuration. MSBuild evaluates the items without running build targets. For projects with multiple target frameworks, the check runs for each declared framework and names any framework missing a reference. The resolved path must match the module's own project. A transitive dependency, an inactive item, or a build-only reference with `ReferenceOutputAssembly="false"` cannot satisfy the rule.
+
+The checks for forbidden references still read literal `ProjectReference Include` paths from production `.csproj` files, including unused and conditional references. Paths are relative to the declaring project. Both slash styles and semicolon-separated lists work. These checks do not expand imports, properties, globs, or transitive references.
 
 ## Basic Usage
 
@@ -107,6 +109,10 @@ The package discovers the repository and selects a profile automatically. You ca
 Discovery walks up from the test project to the nearest directory containing `src/`. `ArchitectureTestsRoot` accepts an absolute path or a path relative to the test project. Point it at the directory containing `src/`.
 
 Keep test projects under `tests/`. Discovery skips `bin/`, `obj/`, recognized test project suffixes, and projects marked with `IsTestProject=true`. A missing `src/` directory, an empty module list, or a missing required project or assembly causes a test failure.
+
+### Solution membership
+
+When the repository root contains a solution, the completeness check uses `dotnet sln list` to verify each required module project by path. A project left on disk with a compiled DLL still fails if it was removed from the solution. Discovery prefers a single root `.slnx` and falls back to a root `.sln`. Multiple files of the selected format are ambiguous and fail the check. Repositories without a solution keep file and assembly discovery.
 
 ### Profiles
 

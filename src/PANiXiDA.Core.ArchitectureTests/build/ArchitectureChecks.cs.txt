@@ -13,7 +13,8 @@ public sealed class ArchitectureChecks
         Setting("ArchitectureTestsDirectory"),
         AppContext.BaseDirectory,
         Setting("ArchitectureTestsRoot"),
-        Setting("ArchitectureTestsProfile")));
+        Setting("ArchitectureTestsProfile"),
+        Setting("ArchitectureTestsConfiguration")));
 
     [Fact(DisplayName = "Domain layer should not depend on outer layers when validated")]
     public void DomainLayer_Should_NotDependOnOuterLayers_When_Validated()
@@ -75,7 +76,7 @@ public sealed class ArchitectureChecks
         Check(ArchitectureRule.ModuleCompleteness);
     }
 
-    [Fact(DisplayName = "Module project references should follow allowed dependencies when validated")]
+    [Fact(DisplayName = "Module project references should satisfy required and allowed dependencies when validated")]
     public void ModuleProjectReferences_Should_FollowAllowedDependencies_When_Validated()
     {
         Check(ArchitectureRule.ModuleReferences);

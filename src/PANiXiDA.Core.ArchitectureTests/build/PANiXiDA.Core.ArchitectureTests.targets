@@ -12,6 +12,7 @@
     <ItemGroup>
       <AssemblyMetadata Include="ArchitectureTestsDirectory" Value="$(MSBuildProjectDirectory)" />
       <AssemblyMetadata Include="ArchitectureTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="ArchitectureTestsConfiguration" Value="$(Configuration)" />
       <AssemblyMetadata Include="ArchitectureTestsProfile" Value="$(ArchitectureTestsProfile)" />
     </ItemGroup>
     <Copy SourceFiles="$(MSBuildThisFileDirectory)ArchitectureChecks.cs.txt"

@@ -5,6 +5,24 @@ namespace PANiXiDA.Core.ArchitectureTests.Validation;
 
 internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string, ProductionAssembly>> assemblies)
 {
+    internal void CheckCompleteness()
+    {
+        _ = assemblies.Value;
+        var root = Directory.GetParent(catalog.Host.SourceRoot)!.FullName;
+        var solution = SolutionProjects.Find(root);
+        if (solution == null)
+        {
+            return;
+        }
+
+        var paths = SolutionProjects.Read(solution);
+        var missing = catalog.ModuleProjects.FirstOrDefault(project => !project.IsListedIn(paths));
+        if (missing != null)
+        {
+            throw new InvalidOperationException($"Required project '{missing.FilePath}' is missing from solution '{solution}'.");
+        }
+    }
+
     internal void CheckIsolation()
     {
         if (catalog.Modules.Length < catalog.Profile.MinimumModules)
