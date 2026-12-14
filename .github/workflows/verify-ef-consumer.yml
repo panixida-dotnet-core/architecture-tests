@@ -1,0 +1,166 @@
+name: EF package acceptance
+on:
+  push:
+    branches: [validation/ef-persistence-pr-4]
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 20354a3c7365555e487aa3f2268ac8f7d3146119
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack and inspect both packages
+        run: |
+          git rev-parse HEAD
+          dotnet restore
+          dotnet build --no-restore -c Release -p:RunAnalyzers=false
+          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed" --no-restore
+          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
+          mkdir "$RUNNER_TEMP/local-feed"
+          dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --source "$RUNNER_TEMP/local-feed" --skip-duplicate
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: 0c94d9c97d712a6be789936fea3159cc596e1476
+          path: consumer
+          persist-credentials: false
+      - name: Install both local packages in a disposable checkout
+        run: |
+          set -euo pipefail
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.*.nupkg .nupkg)
+          version=${version#PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.}
+          id=PANiXiDA.Core.ArchitectureTests
+          sed -i "/Include=\"$id\"/s/Version=\"[^\"]*\"/Version=\"$version\"/" Directory.Packages.props
+          sed -i "/Include=\"$id\"/a\        <PackageVersion Include=\"$id.EntityFrameworkCore\" Version=\"$version\" />" Directory.Packages.props
+          project=tests/PANiXiDA.TacticalHeroes.ArchitectureTests/PANiXiDA.TacticalHeroes.ArchitectureTests.csproj
+          sed -i "/Include=\"$id\"/a\        <PackageReference Include=\"$id.EntityFrameworkCore\" PrivateAssets=\"all\" />" "$project"
+          cat > "$(dirname "$project")/EntityFrameworkChecks.cs" <<'CS'
+          using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
+
+          namespace PANiXiDA.Core.ArchitectureTests.Generated;
+
+          public sealed partial class EntityFrameworkChecks
+          {
+              static partial void Configure(EntityFrameworkOptions options)
+              {
+                  options.Configuration["ConnectionStrings:PostgreSqlConnectionString"] = "Host=localhost;Database=architecture-tests";
+                  options.Configuration["FileManager:S3Storage:BucketName"] = "architecture-tests";
+                  var register = options.CreateServices;
+                  options.CreateServices = (assembly, config) =>
+                  {
+                      File.AppendAllText(Path.Combine(Path.GetTempPath(), "ef-assemblies-" + Environment.ProcessId), assembly.GetName().Name + Environment.NewLine);
+                      return register(assembly, config);
+                  };
+              }
+          }
+          CS
+          dotnet restore "$project" --source "$RUNNER_TEMP/local-feed" --source https://api.nuget.org/v3/index.json
+          grep -F "$id/$version" "$(dirname "$project")/obj/project.assets.json"
+          grep -F "$id.EntityFrameworkCore/$version" "$(dirname "$project")/obj/project.assets.json"
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+      - name: Compare old and new tests in the API runner
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os, subprocess, xml.etree.ElementTree as ET, shutil, tempfile, traceback
+          root=Path.cwd()
+          temp=Path(os.environ["RUNNER_TEMP"])
+          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
+          infra=next(root.glob("src/Modules/Battle/*.Infrastructure/*.csproj"))
+          modules=sorted(p.parent.name for p in root.glob("src/Modules/*/*.Infrastructure/*.csproj"))
+          print("Expected",len(modules),modules)
+          assert len(modules)==9
+          a="AggregateRoots_Should_HaveRegisteredReadPersistence_When_Declared"
+          s="ReadDatabaseModels_Should_MatchPersistedTableColumns_When_Declared"
+          def check(label,rule,message=None,count=2):
+              folder=temp/label
+              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-method","*."+rule]
+              p=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              if not list(folder.glob("*.trx")):
+                  raise AssertionError(p.stdout[-2600:])
+              trx=ET.parse(next(folder.glob("*.trx")))
+              rows=trx.findall(".//{*}UnitTestResult")
+              print(label,len(rows),[(r.get("testName"),r.get("outcome")) for r in rows])
+              assert len(rows)==count,p.stdout[-2600:]
+              for row in rows:
+                  log="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                  if message:
+                      print(log[:260])
+                      assert message in log and row.get("outcome")=="Failed",log[:1500]
+                  else:
+                      assert row.get("outcome")=="Passed",p.stdout[-2200:]
+              assert p.returncode==(2 if message else 0),p.returncode
+              print("PROBE OK",label,count)
+          check("aggregate",a)
+          check("schema",s)
+          actual=[sorted(set(p.read_text().splitlines())) for p in Path(tempfile.gettempdir()).glob("ef-assemblies-*")]
+          print("Discovered",actual)
+          assert modules in actual
+          di=infra.parent/"DependencyInjection/ServiceCollectionExtensions.cs"
+          ct=infra.parent/"Persistence/Core/BattleReadDbContext.cs"
+          di0,ct0=di.read_text(),ct.read_text()
+          abstraction="PANiXiDA.TacticalHeroes.Battle.Application.Battles.Abstractions.IBattlesReadRepository"
+          prefix="PANiXiDA.TacticalHeroes.Battle.Infrastructure.Persistence.Features.Battles.Read.DbModels."
+          unit="modelBuilder.Entity<"+prefix+"UnitReadDbModel>()"
+          battle="modelBuilder.Entity<"+prefix+"BattleReadDbModel>()"
+          prop=unit+".Property(x => x.StatsAttack)"
+          tests=[
+              ("repository-missing",a,"must implement and be registered as","Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<"+abstraction+">(serviceCollection);"),
+              ("repository-unresolvable",a,"cannot resolve repository",'serviceCollection.AddScoped<'+abstraction+'>(_ => throw new InvalidOperationException("cannot resolve repository"));'),
+              ("context-missing",a,"must be registered in module services","Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<BattleReadDbContext>(serviceCollection);"),
+              ("unmapped",a,"must be mapped",unit+".Ignore(x => x.Battle); modelBuilder.Ignore<"+prefix+"BattleReadDbModel>();"),
+              ("storage",s,"Int64",prop+".HasConversion<long>();"),
+              ("nullable",s,"nullable=True",unit+'.Ignore(x => x.StatsAttack); '+unit+'.Property<int?>("StatsAttackNullable").HasColumnName("stats_attack");'),
+              ("renamed",s,"new_name",prop+'.HasColumnName("new_name");'),
+              ("extra",s,"absent from the write table",unit+'.Property<int>("Extra");'),
+              ("missing",s,"missing a persisted column",unit+".Ignore(x => x.StatsAttack);"),
+              ("shadow",s,"represented by a CLR property",unit+'.Ignore(x => x.StatsAttack); '+unit+'.Property<int>("AttackShadow").HasColumnName("stats_attack");'),
+              ("postgres-system",s,None,unit+'.Property<uint>("xmin").HasColumnName("xmin");'),
+              ("unknown-table",s,"no matching write table",unit+'.ToTable("other_units");')
+          ]
+          def build(proj):
+              subprocess.run(["dotnet","build",str(proj),"--no-restore","--no-dependencies","-p:RunAnalyzers=false","-v:q"],check=True)
+          dll=infra.stem+".dll"
+          out="bin/Debug/net10.0"
+          target=project.parent/out/dll
+          saved=target.read_bytes()
+          failed=[]
+          for label,rule,message,stmt in tests:
+              try:
+                  if label.startswith(("repository","context")):
+                      di.write_text(di0.replace("return serviceCollection;",stmt+"\n        return serviceCollection;"))
+                  else:
+                      ct.write_text(ct0.rstrip()[:-1]+"    protected override void OnModelCreating(ModelBuilder modelBuilder) { base.OnModelCreating(modelBuilder); "+stmt+" }\n}\n")
+                  build(infra)
+                  shutil.copyfile(infra.parent/out/dll,target)
+                  check(label,rule,message)
+              except Exception:
+                  traceback.print_exc()
+                  failed.append(label)
+              finally:
+                  di.write_text(di0)
+                  ct.write_text(ct0)
+                  target.write_bytes(saved)
+          build(infra)
+          for file in ("AggregateReadPersistenceConventionTests","ReadDatabaseSchemaConventionTests"):
+              (project.parent/"Infrastructure"/(file+".cs")).unlink()
+          bootstrap=project.parent/"EntityFrameworkChecks.cs"
+          bootstrap.write_text(bootstrap.read_text().split("        var register")[0]+"    }\n}\n")
+          build(project)
+          build(project)
+          check("package-only-aggregate",a,count=1)
+          check("package-only-schema",s,count=1)
+          assert not failed,failed
+          PY
