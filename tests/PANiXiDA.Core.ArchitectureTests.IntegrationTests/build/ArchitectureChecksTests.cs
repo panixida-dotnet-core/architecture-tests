@@ -7,6 +7,7 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Build;
 public sealed class ArchitectureChecksTests
 {
     private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
+    private const string ExtensionId = PackageId + ".EntityFrameworkCore";
     private const string Solution = PackageId + ".slnx";
     private const string GeneratedFile = "PANiXiDA.ArchitectureChecks.g.cs";
     private const string Project = "Checks.csproj";
@@ -127,7 +128,27 @@ public sealed class ArchitectureChecksTests
         var version = $"1.0.0-test.{Guid.NewGuid():N}";
         await DotNet.RunAsync(FindRoot(), "pack", Solution,
             "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
-        return Directory.GetFiles(feed, "*.nupkg").Single();
+        var packages = Directory.GetFiles(feed, "*.nupkg");
+        packages.Length.ShouldBe(2);
+        var extension = packages.Single(path => Path.GetFileName(path).StartsWith(ExtensionId + ".", StringComparison.Ordinal));
+        var core = packages.Single(path => path != extension);
+        InspectExtension(extension, InspectPackage(core));
+        return core;
+    }
+
+    private static void InspectExtension(string package, string version)
+    {
+        using var archive = ZipFile.OpenRead(package);
+        archive.GetEntry($"build/{ExtensionId}.targets").ShouldNotBeNull();
+        archive.GetEntry("build/EntityFrameworkChecks.cs.txt").ShouldNotBeNull();
+        archive.GetEntry($"lib/net10.0/{ExtensionId}.dll").ShouldNotBeNull();
+        archive.GetEntry("README.md").ShouldNotBeNull();
+        archive.GetEntry("icon.png").ShouldNotBeNull();
+        using var stream = archive.GetEntry($"{ExtensionId}.nuspec")!.Open();
+        var metadata = XDocument.Load(stream);
+        metadata.Descendants().Single(element => element.Name.LocalName == "version").Value.ShouldBe(version);
+        var dependency = metadata.Descendants().Single(element => element.Attribute("id")?.Value == PackageId);
+        dependency.Attribute("version")!.Value.ShouldBe(version);
     }
 
     private static string InspectPackage(string package)
@@ -141,6 +162,8 @@ public sealed class ArchitectureChecksTests
         archive.GetEntry("README.md").ShouldNotBeNull();
         using var stream = archive.GetEntry($"{PackageId}.nuspec")!.Open();
         var metadata = XDocument.Load(stream);
+        metadata.Descendants().Where(element => element.Name.LocalName == "dependency")
+            .Select(element => element.Attribute("id")!.Value).ShouldBe(["TngTech.ArchUnitNET"]);
         return metadata.Descendants().Single(element => element.Name.LocalName == "version").Value;
     }
 
