@@ -60,9 +60,8 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
 
     private bool IsConfiguration(Type type)
     {
-        var contract = type.GetInterfaces().FirstOrDefault(candidate =>
-            candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IEntityTypeConfiguration<>));
-        return contract?.GetGenericArguments()[0] == Aggregate;
+        var contract = typeof(IEntityTypeConfiguration<>).MakeGenericType(Aggregate);
+        return contract.IsAssignableFrom(type);
     }
 
     private bool ContainsEntity(HashSet<string> names)

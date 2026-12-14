@@ -50,6 +50,17 @@ public sealed class WritePersistenceTests
         write.Inline.IsValueCreated.ShouldBeFalse();
     }
 
+    [Fact(DisplayName = "A single configuration can explicitly map multiple types regardless of interface order")]
+    public void ConfigurationViolations_WithMultipleInterfaces_MatchesEachConfiguredType()
+    {
+        var write = Create(typeof(OrderConfiguration));
+        write.Entities.UnionWith([nameof(Order), nameof(OrderLine)]);
+
+        write.ConfigurationViolations().ShouldBeEmpty();
+        (write with { Aggregate = typeof(OrderLine) }).ConfigurationViolations().ShouldBeEmpty();
+        write.Inline.IsValueCreated.ShouldBeFalse();
+    }
+
     [Fact(DisplayName = "An inline alias cannot substitute a configuration for a different type")]
     public void ConfigurationViolations_WithSeparateAliasConfiguration_RequiresAggregateDeclaration()
     {
@@ -80,7 +91,16 @@ public sealed class WritePersistenceTests
 
     private sealed class SecondRepository : IStore;
 
-    private sealed class Order;
+    internal sealed class Order;
+
+    internal sealed class OrderLine;
+
+    internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderLine>, IEntityTypeConfiguration<Order>
+    {
+        public void Configure(EntityTypeBuilder<OrderLine> builder) => throw new NotSupportedException();
+
+        public void Configure(EntityTypeBuilder<Order> builder) => throw new NotSupportedException();
+    }
 
     internal sealed class OtherConfiguration : IEntityTypeConfiguration<FirstRepository>
     {
