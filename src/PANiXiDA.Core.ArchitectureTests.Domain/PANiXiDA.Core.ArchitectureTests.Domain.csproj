@@ -19,6 +19,7 @@
         </PackageReference>
         <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <InternalsVisibleTo Include="PANiXiDA.Core.ArchitectureTests.TestConventions" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>

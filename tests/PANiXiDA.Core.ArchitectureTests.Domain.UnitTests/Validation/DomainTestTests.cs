@@ -49,7 +49,7 @@ public sealed class DomainTestTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var path = Path.Combine(root.FullName, UnitTestPath.For(typeof(Example)));
+            var path = Path.Combine(root.FullName, TestPath.For(typeof(Example)));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "class Sample { [Fact] void Load_Should_Work() { } }");
 

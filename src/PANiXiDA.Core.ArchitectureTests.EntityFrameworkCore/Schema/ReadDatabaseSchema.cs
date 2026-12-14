@@ -6,16 +6,12 @@ namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Schema;
 
 internal static class ReadDatabaseSchema
 {
-    private const string WriteContextSuffix = "WriteDbContext";
-
     internal static IEnumerable<string> Check(PersistenceModule module, EntityFrameworkOptions options)
     {
-        var contexts = module.Infrastructure.GetTypes()
-            .Where(type => !type.IsAbstract && typeof(DbContext).IsAssignableFrom(type))
-            .ToArray();
+        var contexts = PersistenceTypes.Contexts(module);
         using var provider = options.CreateServices(module.Infrastructure, options.Configuration).BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var writeTables = contexts.Where(type => type.Name.EndsWith(WriteContextSuffix, StringComparison.Ordinal))
+        var writeTables = contexts.Where(PersistenceTypes.IsWriteContext)
             .SelectMany(Tables)
             .ToDictionary(table => table.Key);
 

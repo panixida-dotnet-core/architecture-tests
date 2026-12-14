@@ -18,8 +18,9 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests.DependencyInjection/PANiXiDA.Core.ArchitectureTests.DependencyInjection.csproj" />
         <PackageReference Include="Humanizer.Core" />
-        <PackageReference Include="Microsoft.Extensions.Configuration" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
         <PackageReference Include="PANiXiDA.Core.Infrastructure.Persistence.Ef" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />

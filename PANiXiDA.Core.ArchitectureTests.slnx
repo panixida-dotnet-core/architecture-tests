@@ -17,15 +17,21 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+    <Project Path="src/PANiXiDA.Core.ArchitectureTests.DependencyInjection/PANiXiDA.Core.ArchitectureTests.DependencyInjection.csproj" />
     <Project Path="src/PANiXiDA.Core.ArchitectureTests.Domain/PANiXiDA.Core.ArchitectureTests.Domain.csproj" />
+    <Project Path="src/PANiXiDA.Core.ArchitectureTests.TestConventions/PANiXiDA.Core.ArchitectureTests.TestConventions.csproj" />
     <Project Path="src/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj" />
+    <Project Path="tests/PANiXiDA.Core.ArchitectureTests.DependencyInjection.IntegrationTests/PANiXiDA.Core.ArchitectureTests.DependencyInjection.IntegrationTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.Domain.IntegrationTests/PANiXiDA.Core.ArchitectureTests.Domain.IntegrationTests.csproj" />
+    <Project Path="tests/PANiXiDA.Core.ArchitectureTests.TestConventions.IntegrationTests/PANiXiDA.Core.ArchitectureTests.TestConventions.IntegrationTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.UnitTests/PANiXiDA.Core.ArchitectureTests.UnitTests.csproj" />
+    <Project Path="tests/PANiXiDA.Core.ArchitectureTests.DependencyInjection.UnitTests/PANiXiDA.Core.ArchitectureTests.DependencyInjection.UnitTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.Domain.UnitTests/PANiXiDA.Core.ArchitectureTests.Domain.UnitTests.csproj" />
+    <Project Path="tests/PANiXiDA.Core.ArchitectureTests.TestConventions.UnitTests/PANiXiDA.Core.ArchitectureTests.TestConventions.UnitTests.csproj" />
     <Project Path="tests/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests/PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,21 @@
+<Project>
+  <Target Name="PANiXiDATestConventionsChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_TestConventionsChecksFile>$(IntermediateOutputPath)PANiXiDA.TestConventionsChecks.g.cs</_TestConventionsChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="TestConventionsTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="TestConventionsTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="TestConventionsTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)TestConventionsChecks.cs.txt"
+          DestinationFiles="$(_TestConventionsChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_TestConventionsChecksFile)" />
+      <FileWrites Include="$(_TestConventionsChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

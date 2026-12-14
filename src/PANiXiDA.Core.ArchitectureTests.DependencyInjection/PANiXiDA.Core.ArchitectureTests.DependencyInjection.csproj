@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
+
+        <AssemblyName>PANiXiDA.Core.ArchitectureTests.DependencyInjection</AssemblyName>
+
+        <PackageId>PANiXiDA.Core.ArchitectureTests.DependencyInjection</PackageId>
+        <Description>Runtime architecture tests for module service registration in .NET applications.</Description>
+        <PackageTags>dotnet;architecture;architecture-tests;dependency-injection;modularity;xunit</PackageTags>
+
+        <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Nerdbank.GitVersioning">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <PackageReference Include="Microsoft.Extensions.Configuration" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/DependencyInjectionChecks.cs.txt"
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>

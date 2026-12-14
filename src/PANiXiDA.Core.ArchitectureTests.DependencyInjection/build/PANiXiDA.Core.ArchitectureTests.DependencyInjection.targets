@@ -1,0 +1,21 @@
+<Project>
+  <Target Name="PANiXiDADependencyInjectionChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_DependencyInjectionChecksFile>$(IntermediateOutputPath)PANiXiDA.DependencyInjectionChecks.g.cs</_DependencyInjectionChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="DependencyInjectionTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="DependencyInjectionTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="DependencyInjectionTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)DependencyInjectionChecks.cs.txt"
+          DestinationFiles="$(_DependencyInjectionChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_DependencyInjectionChecksFile)" />
+      <FileWrites Include="$(_DependencyInjectionChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>
