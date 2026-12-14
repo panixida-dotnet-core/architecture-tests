@@ -31,8 +31,8 @@ public sealed class DomainTestTests
         new DomainTest(typeof(Example), "ExampleTests.cs", null).MissingMethods().ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "An existing file outside the source set supplies no test names")]
-    public void Read_WithExcludedPath_TreatsFileAsEmpty()
+    [Fact(DisplayName = "A physical file contributes names only when its exact path is in the source set")]
+    public void Read_WithCaseSensitiveSourceSet_RequiresExactPath()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -41,9 +41,14 @@ public sealed class DomainTestTests
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "class Sample { [Fact] void Load_Should_Work() { } }");
 
-            var test = DomainTest.Read(typeof(Example), root.FullName, []);
+            var paths = new HashSet<string>(StringComparer.Ordinal) { path.ToUpperInvariant() };
 
-            test.TestNames.ShouldNotBeNull().ShouldBeEmpty();
+            var excluded = DomainTest.Read(typeof(Example), root.FullName, paths);
+            paths.Add(path);
+            var included = DomainTest.Read(typeof(Example), root.FullName, paths);
+
+            excluded.TestNames.ShouldNotBeNull().ShouldBeEmpty();
+            included.TestNames.ShouldNotBeNull().Single().ShouldBe("Load_Should_Work");
         }
         finally
         {
