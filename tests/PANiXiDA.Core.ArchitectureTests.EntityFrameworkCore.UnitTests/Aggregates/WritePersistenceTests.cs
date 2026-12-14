@@ -55,15 +55,15 @@ public sealed class WritePersistenceTests
     private static WritePersistence Create(params Type[] candidates) =>
         new(typeof(Order), candidates, new ServiceCollection(), [], new Lazy<HashSet<string>>(() => []), null);
 
-    private interface IStore;
+    internal interface IStore;
 
-    private sealed class FirstRepository : IStore;
+    internal sealed class FirstRepository : IStore;
 
     private sealed class SecondRepository : IStore;
 
     private sealed class Order;
 
-    private sealed class OtherConfiguration : IEntityTypeConfiguration<FirstRepository>
+    internal sealed class OtherConfiguration : IEntityTypeConfiguration<FirstRepository>
     {
         public void Configure(EntityTypeBuilder<FirstRepository> builder) => throw new NotSupportedException();
     }
