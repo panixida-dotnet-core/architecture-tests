@@ -9,6 +9,8 @@ public sealed class ArchitectureChecksTests
     private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
     private const string ExtensionId = PackageId + ".EntityFrameworkCore";
     private const string DomainId = PackageId + ".Domain";
+    private const string ConventionsId = PackageId + ".TestConventions";
+    private const string RegistrationId = PackageId + ".DependencyInjection";
     private const string Solution = PackageId + ".slnx";
     private const string GeneratedFile = "PANiXiDA.ArchitectureChecks.g.cs";
     private const string Project = "Checks.csproj";
@@ -37,7 +39,7 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "All three packages run once in a test project referencing production layers")]
+    [Fact(DisplayName = "All five packages run once in a test project referencing production layers")]
     public async Task PackageReference_WithRuntimeExtensions_RunsAllChecks()
     {
         using var repository = new SampleRepository("Store");
@@ -45,6 +47,7 @@ public sealed class ArchitectureChecksTests
         var version = await PackAsync(feed);
         File.Copy(Path.Combine(FindRoot(), PackageVersions), Path.Combine(repository.Root, PackageVersions));
         PersistenceConsumer.AddPersistence(repository);
+        ConventionConsumer.AddTests(repository);
         var domainTests = Directory.CreateDirectory(Path.Combine(repository.Root, "tests", "Modules", "Orders",
             "Store.Orders.UnitTests", "Domain"));
         File.WriteAllText(Path.Combine(domainTests.FullName, "OrderTests.cs"), """
@@ -55,7 +58,7 @@ public sealed class ArchitectureChecksTests
             }
             """);
         var references = new XElement("ProjectReference", new XAttribute("Include", "../../src/**/*.csproj"));
-        var extensions = new[] { ExtensionId, DomainId }.Select(id => new XElement("PackageReference",
+        var extensions = new[] { ExtensionId, DomainId, ConventionsId, RegistrationId }.Select(id => new XElement("PackageReference",
             new XAttribute("Include", id), new XAttribute("VersionOverride", version), new XAttribute("PrivateAssets", "all")));
 
         await CheckConsumerAsync(repository, feed, version, references, string.Join(Environment.NewLine, extensions));
@@ -133,7 +136,7 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        var expected = extensions is null ? 14 : 18;
+        var expected = extensions is null ? 14 : 28;
         results.Length.ShouldBe(expected);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
@@ -159,14 +162,16 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(FindRoot(), "pack", Solution,
             "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
         var packages = Directory.GetFiles(feed, "*.nupkg");
-        packages.Length.ShouldBe(3);
-        var persistence = packages.Single(path => Path.GetFileName(path).StartsWith(ExtensionId + ".", StringComparison.Ordinal));
-        var domain = packages.Single(path => Path.GetFileName(path).StartsWith(DomainId + ".", StringComparison.Ordinal));
-        var core = packages.Single(path => path != persistence && path != domain);
+        packages.Length.ShouldBe(5);
+        var core = packages.Single(path => char.IsDigit(Path.GetFileName(path)[PackageId.Length + 1]));
         var coreVersion = InspectPackage(core);
-        InspectExtension(persistence, coreVersion, ExtensionId, "EntityFrameworkChecks");
-        InspectExtension(domain, coreVersion, DomainId, "DomainChecks");
+        InspectExtension(Package(ExtensionId), coreVersion, ExtensionId, "EntityFrameworkChecks");
+        InspectExtension(Package(DomainId), coreVersion, DomainId, "DomainChecks");
+        InspectExtension(Package(ConventionsId), coreVersion, ConventionsId, "TestConventionsChecks");
+        InspectExtension(Package(RegistrationId), coreVersion, RegistrationId, "DependencyInjectionChecks");
         return coreVersion;
+
+        string Package(string id) => Path.Combine(feed, $"{id}.{coreVersion}.nupkg");
     }
 
     private static void InspectExtension(string package, string version, string id, string template)
@@ -190,9 +195,20 @@ public sealed class ArchitectureChecksTests
             dependencies.ShouldContain(roslyn);
             dependencies.ShouldAllBe(name => name == roslyn || name == PackageId || name == "TngTech.ArchUnitNET");
         }
+        else if (id == ExtensionId)
+        {
+            dependencies.ShouldContain(roslyn);
+            dependencies.ShouldContain(RegistrationId);
+        }
         else
         {
             dependencies.ShouldNotContain(roslyn);
+            dependencies.ShouldNotContain(ExtensionId);
+            dependencies.ShouldNotContain("PANiXiDA.Core.Infrastructure.Persistence.Ef");
+            if (id == ConventionsId)
+            {
+                dependencies.ShouldContain(DomainId);
+            }
         }
     }
 
