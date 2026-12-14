@@ -1,0 +1,21 @@
+<Project>
+  <Target Name="PANiXiDAEntityFrameworkChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_EntityFrameworkChecksFile>$(IntermediateOutputPath)PANiXiDA.EntityFrameworkChecks.g.cs</_EntityFrameworkChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="EntityFrameworkTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="EntityFrameworkTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="EntityFrameworkTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)EntityFrameworkChecks.cs.txt"
+          DestinationFiles="$(_EntityFrameworkChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_EntityFrameworkChecksFile)" />
+      <FileWrites Include="$(_EntityFrameworkChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

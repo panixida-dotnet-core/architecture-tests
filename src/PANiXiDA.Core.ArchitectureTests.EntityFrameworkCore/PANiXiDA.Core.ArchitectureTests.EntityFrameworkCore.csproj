@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
+
+        <AssemblyName>PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore</AssemblyName>
+
+        <PackageId>PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore</PackageId>
+        <Description>Runtime architecture tests for Entity Framework Core persistence conventions in .NET applications.</Description>
+        <PackageTags>dotnet;architecture;architecture-tests;persistence;efcore;xunit</PackageTags>
+
+        <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Nerdbank.GitVersioning">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <PackageReference Include="Humanizer.Core" />
+        <PackageReference Include="Microsoft.Extensions.Configuration" />
+        <PackageReference Include="PANiXiDA.Core.Infrastructure.Persistence.Ef" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/EntityFrameworkChecks.cs.txt"
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    </ItemGroup>
+    <Target Name="OmitPersistenceRegistrations" BeforeTargets="CoreCompile">
+        <ItemGroup>
+            <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.Filename)' == 'PANiXiDA.Core.Infrastructure.Persistence.Ef.SourceGenerators'" />
+        </ItemGroup>
+    </Target>
+</Project>

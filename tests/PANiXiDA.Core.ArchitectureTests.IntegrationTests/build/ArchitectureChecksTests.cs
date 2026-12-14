@@ -7,6 +7,7 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Build;
 public sealed class ArchitectureChecksTests
 {
     private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
+    private const string ExtensionId = PackageId + ".EntityFrameworkCore";
     private const string Solution = PackageId + ".slnx";
     private const string GeneratedFile = "PANiXiDA.ArchitectureChecks.g.cs";
     private const string Project = "Checks.csproj";
@@ -19,8 +20,7 @@ public sealed class ArchitectureChecksTests
         using var repository = new SampleRepository("Consumer");
         AddExternalBaseType(repository);
         var feed = Path.Combine(repository.Root, "feed");
-        var package = await PackAsync(feed);
-        var version = InspectPackage(package);
+        var version = await PackAsync(feed);
         await CheckConsumerAsync(repository, feed, version);
         Directory.GetFiles(repository.Tests, "Microsoft.Extensions.Hosting.Abstractions.dll", SearchOption.AllDirectories).ShouldBeEmpty();
 
@@ -36,12 +36,29 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Both packages run once in a test project referencing production layers")]
+    public async Task PackageReference_WithRuntimeExtension_RunsAllChecks()
+    {
+        using var repository = new SampleRepository("Store");
+        var feed = Path.Combine(repository.Root, "feed");
+        var version = await PackAsync(feed);
+        File.Copy(Path.Combine(FindRoot(), PackageVersions), Path.Combine(repository.Root, PackageVersions));
+        PersistenceConsumer.AddPersistence(repository);
+        var references = new XElement("ProjectReference", new XAttribute("Include", "../../src/**/*.csproj"));
+        var extension = new XElement("PackageReference", new XAttribute("Include", ExtensionId),
+            new XAttribute("VersionOverride", version), new XAttribute("PrivateAssets", "all"));
+
+        await CheckConsumerAsync(repository, feed, version, references, extension);
+
+        Directory.GetFiles(repository.Tests, "PANiXiDA.EntityFrameworkChecks.g.cs", SearchOption.AllDirectories).Length.ShouldBe(1);
+    }
+
     [Fact(DisplayName = "A test project using only xunit.v3.mtp-v2 does not register architecture checks")]
     public async Task PackageReference_WithoutDirectXunitV3Reference_SkipsGeneration()
     {
         using var repository = new SampleRepository("Consumer");
         var feed = Path.Combine(repository.Root, "feed");
-        var version = InspectPackage(await PackAsync(feed));
+        var version = await PackAsync(feed);
         File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
@@ -67,7 +84,7 @@ public sealed class ArchitectureChecksTests
     {
         using var repository = new SampleRepository("Consumer");
         var feed = Path.Combine(repository.Root, "feed");
-        var version = InspectPackage(await PackAsync(feed));
+        var version = await PackAsync(feed);
         var host = Directory.GetFiles(repository.Host, "*.csproj").Single();
         var reference = new XElement("ProjectReference",
             new XAttribute("Include", Path.GetRelativePath(repository.Tests, host)),
@@ -76,7 +93,8 @@ public sealed class ArchitectureChecksTests
         await CheckConsumerAsync(repository, feed, version, reference);
     }
 
-    private static async Task CheckConsumerAsync(SampleRepository repository, string feed, string version, XElement? reference = null)
+    private static async Task CheckConsumerAsync(SampleRepository repository, string feed, string version, XElement? reference = null,
+        XElement? extension = null)
     {
         File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
             <Project Sdk="Microsoft.NET.Sdk">
@@ -88,6 +106,7 @@ public sealed class ArchitectureChecksTests
                 <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
                 <PackageReference Include="{PackageId}" VersionOverride="{version}" PrivateAssets="all" />
                 {reference}
+                {extension}
               </ItemGroup>
             </Project>
             """);
@@ -103,8 +122,9 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        results.Length.ShouldBe(14);
-        results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(14);
+        var expected = extension is null ? 14 : 16;
+        results.Length.ShouldBe(expected);
+        results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
     }
 
@@ -127,7 +147,28 @@ public sealed class ArchitectureChecksTests
         var version = $"1.0.0-test.{Guid.NewGuid():N}";
         await DotNet.RunAsync(FindRoot(), "pack", Solution,
             "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
-        return Directory.GetFiles(feed, "*.nupkg").Single();
+        var packages = Directory.GetFiles(feed, "*.nupkg");
+        packages.Length.ShouldBe(2);
+        var extension = packages.Single(path => Path.GetFileName(path).StartsWith(ExtensionId + ".", StringComparison.Ordinal));
+        var core = packages.Single(path => path != extension);
+        var coreVersion = InspectPackage(core);
+        InspectExtension(extension, coreVersion);
+        return coreVersion;
+    }
+
+    private static void InspectExtension(string package, string version)
+    {
+        using var archive = ZipFile.OpenRead(package);
+        archive.GetEntry($"build/{ExtensionId}.targets").ShouldNotBeNull();
+        archive.GetEntry("build/EntityFrameworkChecks.cs.txt").ShouldNotBeNull();
+        archive.GetEntry($"lib/net10.0/{ExtensionId}.dll").ShouldNotBeNull();
+        archive.GetEntry("README.md").ShouldNotBeNull();
+        archive.GetEntry("icon.png").ShouldNotBeNull();
+        using var stream = archive.GetEntry($"{ExtensionId}.nuspec")!.Open();
+        var metadata = XDocument.Load(stream);
+        metadata.Descendants().Single(element => element.Name.LocalName == "version").Value.ShouldBe(version);
+        var dependency = metadata.Descendants().Single(element => element.Attribute("id")?.Value == PackageId);
+        dependency.Attribute("version")!.Value.ShouldBe(version);
     }
 
     private static string InspectPackage(string package)
@@ -141,6 +182,8 @@ public sealed class ArchitectureChecksTests
         archive.GetEntry("README.md").ShouldNotBeNull();
         using var stream = archive.GetEntry($"{PackageId}.nuspec")!.Open();
         var metadata = XDocument.Load(stream);
+        metadata.Descendants().Where(element => element.Name.LocalName == "dependency")
+            .Select(element => element.Attribute("id")!.Value).ShouldBe(["TngTech.ArchUnitNET"]);
         return metadata.Descendants().Single(element => element.Name.LocalName == "version").Value;
     }
 
