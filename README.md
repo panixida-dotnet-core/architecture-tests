@@ -1,10 +1,11 @@
 # PANiXiDA.Core.ArchitectureTests
 
-Run reusable architecture checks alongside your application tests with `dotnet test`. Two NuGet packages target .NET 10 and xUnit v3.
+Run reusable architecture checks alongside your application tests with `dotnet test`. Three NuGet packages target .NET 10 and xUnit v3.
 
 | Package | Scope |
 | --- | --- |
 | `PANiXiDA.Core.ArchitectureTests` | 14 checks for module structure and dependencies. No EF Core or database provider dependency. |
+| `PANiXiDA.Core.ArchitectureTests.Domain` | Two additional checks for unit test source files that mirror domain types and methods. |
 | `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Two additional runtime checks for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
 
 ## Status
@@ -44,6 +45,20 @@ With Central Package Management, pin the version in `Directory.Packages.props` a
   <PackageReference Include="PANiXiDA.Core.ArchitectureTests" PrivateAssets="all" />
 </ItemGroup>
 ```
+
+### Domain
+
+For a test project that already references the production modules, add the extension alongside the base package. With Central Package Management, pin all installed architecture packages to the same release in `Directory.Packages.props`.
+
+```xml
+<PackageReference Include="PANiXiDA.Core.ArchitectureTests.Domain" PrivateAssets="all" />
+```
+
+The extension discovers complete modules using the selected profile and resolves Core.Domain markers from the application's runtime assemblies. It brings in Roslyn for source parsing and has no dependency on EF Core or a specific Core.Domain package version. Keep the existing references that supply the Domain assemblies and their runtime dependencies.
+
+A type named `Shop.Sales.Domain.Orders.Order` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Domain/Orders/OrderTests.cs`. The extension reads physical C# sources, including uncompiled files, and skips `bin` and `obj`. Both checks require at least one concrete domain type across the discovered modules.
+
+A missing file fails the file check. In existing files, each Fact or Theory method counts once. Two overloads of `Pay` require at least two test method names starting with `Pay_Should_` in the matching file. These counts do not establish whether the tests execute each overload.
 
 ### Entity Framework Core
 
@@ -186,13 +201,13 @@ dotnet test --configuration Release
 dotnet pack --configuration Release --no-restore --output ./out
 ```
 
-Nerdbank.GitVersioning tracks both libraries through `version.json`. A solution pack produces two NuGet packages with the same version. Each contains its library, build target, xUnit template, README and icon. Use `./out` as a local source and install the version recorded in the generated packages.
+Nerdbank.GitVersioning tracks all three libraries through `version.json`. A solution pack produces three NuGet packages with the same version. Each contains its library, build target, xUnit template, README and icon. Use `./out` as a local source and install the version recorded in the generated packages.
 
 ### Continuous integration
 
-Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` to include both libraries in the coverage report.
+Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;+PANiXiDA.Core.ArchitectureTests.Domain` to include all three libraries in the coverage report.
 
-Publishing from `main` requires successful formatting, tests and the SonarQube Quality Gate. The shared workflow packs the solution and pushes `./out/*.nupkg`. The publishing key must cover both package IDs. A partial release can leave one ID published. To recover, verify that any existing package is from the same release, then push only the missing artifact or retry with the original artifacts and `dotnet nuget push "./out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate` using configured credentials. A plain rerun of the shared publish job can fail with HTTP 409. Never reuse a published version for changed content.
+Publishing from `main` requires successful formatting, tests and the SonarQube Quality Gate. The shared workflow packs the solution and pushes `./out/*.nupkg`. The publishing key must cover all package IDs. A partial release can leave one ID published. To recover, verify that any existing package is from the same release, then push only the missing artifacts or retry with the original artifacts and `dotnet nuget push "./out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate` using configured credentials. A plain rerun of the shared publish job can fail with HTTP 409. Never reuse a published version for changed content.
 
 ## Project Structure
 
@@ -200,10 +215,13 @@ Publishing from `main` requires successful formatting, tests and the SonarQube Q
 .
 ├── src/
 │   ├── PANiXiDA.Core.ArchitectureTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.Domain/
 │   └── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore/
 ├── tests/
 │   ├── PANiXiDA.Core.ArchitectureTests.UnitTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.IntegrationTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.Domain.UnitTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.Domain.IntegrationTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests/
 │   └── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests/
 ├── PANiXiDA.Core.ArchitectureTests.slnx
