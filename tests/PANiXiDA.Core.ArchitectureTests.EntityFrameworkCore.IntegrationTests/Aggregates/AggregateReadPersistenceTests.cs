@@ -136,5 +136,5 @@ public sealed class AggregateReadPersistenceTests
 
     private sealed class Person;
 
-    private sealed class OtherModel : ReadDbModel<Guid>;
+    internal sealed class OtherModel : ReadDbModel<Guid>;
 }
