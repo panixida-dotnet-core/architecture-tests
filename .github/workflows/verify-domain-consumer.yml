@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 73f0700e2791017a29cfdfb13307d9453fdf4235
+          ref: e54c6ec327cd573241bcd1a947aa7073047a7e96
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
