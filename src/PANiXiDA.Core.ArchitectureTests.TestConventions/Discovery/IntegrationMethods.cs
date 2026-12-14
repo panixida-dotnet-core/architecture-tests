@@ -1,22 +1,30 @@
-using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using PANiXiDA.Core.ArchitectureTests.Domain.Discovery;
 
 namespace PANiXiDA.Core.ArchitectureTests.TestConventions.Discovery;
 
-internal static partial class IntegrationMethods
+internal static class IntegrationMethods
 {
-    private const string NameGroup = "name";
-
     internal static string[] Read(string source)
     {
-        return [.. TestMethodPattern().Matches(source).Select(match => match.Groups[NameGroup].Value)];
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        return [.. root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(IsTest)
+            .Select(method => method.Identifier.ValueText)];
     }
 
-    [GeneratedRegex(
-        @"\[(?:Fact|Theory)(?:Attribute)?(?:\([^\]]*\))?\]" +
-        @"(?:\s*\[[^\]]+\])*\s*" +
-        @"public\s+(?:async\s+)?" +
-        @"(?:void|(?:Task|ValueTask)(?:<[^>]+>)?)\s+" +
-        @"(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\(",
-        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
-    private static partial Regex TestMethodPattern();
+    private static bool IsTest(MethodDeclarationSyntax method)
+    {
+        return method.AttributeLists.Any(list => list.Attributes is [{ Name: IdentifierNameSyntax } attribute]
+                && TestSources.IsTest(attribute))
+            && string.Join(' ', method.Modifiers.Select(token => token.ValueText)) is "public" or "public async"
+            && IsSupportedReturnType(method.ReturnType);
+    }
+
+    private static bool IsSupportedReturnType(TypeSyntax type)
+    {
+        return type is PredefinedTypeSyntax { Keyword.ValueText: "void" }
+            or SimpleNameSyntax { Identifier.ValueText: "Task" or "ValueTask" };
+    }
 }

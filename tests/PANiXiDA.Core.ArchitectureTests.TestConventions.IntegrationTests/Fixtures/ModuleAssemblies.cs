@@ -55,7 +55,9 @@ internal static class ModuleAssemblies
             """, application);
         Compile(Module + ".Presentation", """
             namespace Store.Sales.Presentation.Orders;
-            public sealed class Submit : PANiXiDA.Core.Presentation.Http.Endpoints.IEndpoint { }
+            public interface ICustom : PANiXiDA.Core.Presentation.Http.Endpoints.IEndpoint { }
+            public abstract class BaseEndpoint : ICustom { }
+            public sealed class Submit : BaseEndpoint { }
             public sealed class Other : System.IDisposable { public void Dispose() { } }
             """, http);
         return application.Assembly;

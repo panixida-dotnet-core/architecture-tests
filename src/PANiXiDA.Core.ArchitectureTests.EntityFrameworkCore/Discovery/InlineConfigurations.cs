@@ -23,13 +23,14 @@ internal static class InlineConfigurations
             }
 
             var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
-            if (root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>().Any(node => DeclaresContext(node, contexts)))
-            {
-                names.UnionWith(root.DescendantNodes().OfType<GenericNameSyntax>()
-                    .Where(name => name.Identifier.ValueText == EntityMethod && name.TypeArgumentList.Arguments.Count == 1)
-                    .Select(name => name.TypeArgumentList.Arguments[0].ToString())
-                    .Select(name => name[(name.LastIndexOf('.') + 1)..]));
-            }
+            var declarations = root.DescendantNodes().OfType<TypeDeclarationSyntax>()
+                .Where(node => DeclaresContext(node, contexts));
+            names.UnionWith(declarations.SelectMany(declaration => declaration.Members)
+                .Where(member => member is not BaseTypeDeclarationSyntax)
+                .SelectMany(member => member.DescendantNodes().OfType<GenericNameSyntax>())
+                .Where(name => name.Identifier.ValueText == EntityMethod && name.TypeArgumentList.Arguments.Count == 1)
+                .Select(name => name.TypeArgumentList.Arguments[0].ToString())
+                .Select(name => name[(name.LastIndexOf('.') + 1)..]));
         }
 
         return names;

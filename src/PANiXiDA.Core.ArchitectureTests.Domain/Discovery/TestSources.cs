@@ -19,6 +19,17 @@ internal static class TestSources
             .ToHashSet(StringComparer.Ordinal);
     }
 
+    internal static string[]? Read(string root, string relativePath, HashSet<string> sources)
+    {
+        var path = Path.Combine(root, relativePath);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        return sources.Contains(path) ? MethodNames(File.ReadAllText(path)) : [];
+    }
+
     internal static string[] MethodNames(string source)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
@@ -27,7 +38,7 @@ internal static class TestSources
             .Select(method => method.Identifier.ValueText)];
     }
 
-    private static bool IsTest(AttributeSyntax attribute)
+    internal static bool IsTest(AttributeSyntax attribute)
     {
         var name = attribute.Name switch
         {

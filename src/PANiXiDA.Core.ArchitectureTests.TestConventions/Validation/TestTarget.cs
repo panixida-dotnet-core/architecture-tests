@@ -16,14 +16,7 @@ internal sealed record TestTarget(Type Type, Type[] Contracts, string RelativePa
     internal static TestTarget Unit(Type type, Type[] contracts, string root, HashSet<string> sources)
     {
         var relative = TestPath.For(type, Application, UnitTests);
-        var path = Path.Combine(root, relative);
-        string[]? names = null;
-        if (File.Exists(path))
-        {
-            names = sources.Contains(path) ? TestSources.MethodNames(File.ReadAllText(path)) : [];
-        }
-
-        return new TestTarget(type, contracts, relative, names);
+        return new TestTarget(type, contracts, relative, TestSources.Read(root, relative, sources));
     }
 
     internal static TestTarget Integration(Type type, Type[] contracts, string root)

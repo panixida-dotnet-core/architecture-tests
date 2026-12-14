@@ -24,7 +24,20 @@ internal static class ProductionTypes
     {
         return type.GetInterfaces().Any(contract => contract.IsGenericType
                 && Matches(contract.GetGenericTypeDefinition(), Validator, Validation))
-            && Type.GetType($"{Sorting}, {Application}")?.IsAssignableFrom(type) != true;
+            && !IsSortingValidator(type);
+    }
+
+    private static bool IsSortingValidator(Type type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (Matches(current, Sorting, Application))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static IEnumerable<Type> ApplicationClasses(Assembly assembly)

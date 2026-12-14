@@ -22,7 +22,9 @@ public sealed class InlineConfigurationsTests
                         model.Entity<One, Two>();
                         model.Ignore<User>();
                     }
+                    class Nested { void Map() => model.Entity<NestedOnly>(); }
                 }
+                class OtherContext { void Map() => model.Entity<ReadOnly>(); }
                 """);
             const string ignored = "class ExampleWriteDbContext { void Configure() => model.Entity<Ignored>(); }";
             File.WriteAllText(Path.Combine(directory.FullName, "Other.cs"), "namespace Foreign; " + ignored);

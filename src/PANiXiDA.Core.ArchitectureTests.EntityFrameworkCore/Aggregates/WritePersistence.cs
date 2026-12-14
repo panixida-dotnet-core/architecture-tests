@@ -27,7 +27,7 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
         {
             var feature = module.FeatureRoot(PersistenceModule.FeatureName(aggregate));
             yield return new WritePersistence(aggregate, [.. candidates[$"{feature}.{WriteNamespace}"]], services,
-                entities, inline, options.AlternateEntityName(aggregate));
+                entities, inline, options.AlternateInlineEntityName(aggregate));
         }
     }
 

@@ -12,12 +12,33 @@ public sealed class WritePersistenceTests
         var options = new EntityFrameworkOptions
         {
             CreateServices = (_, _) => Shop.Services().AddScoped<OrdersRepository>(),
-            AlternateEntityName = aggregate => "Stored" + aggregate.Name
+            AlternateInlineEntityName = aggregate => "Stored" + aggregate.Name
         };
         var suite = new EntityFrameworkSuite([Shop.Module], options);
 
         suite.ValidateAggregateRepositories();
         suite.ValidateAggregateConfigurations();
+    }
+
+    [Fact(DisplayName = "A module without a write context cannot satisfy an aggregate mapping")]
+    public void ValidateAggregateConfigurations_WithoutWriteContext_ReportsBothMissingRequirements()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var module = Shop.Module with { Infrastructure = typeof(string).Assembly, ProjectDirectory = directory.FullName };
+            var options = new EntityFrameworkOptions { CreateServices = (_, _) => new ServiceCollection() };
+            var suite = new EntityFrameworkSuite([module], options);
+
+            var message = Should.Throw<InvalidOperationException>(suite.ValidateAggregateConfigurations).Message;
+
+            message.ShouldContain("must declare");
+            message.ShouldContain("must be mapped");
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
     }
 
     [Fact(DisplayName = "An unregistered repository and an unmapped aggregate fail independently")]

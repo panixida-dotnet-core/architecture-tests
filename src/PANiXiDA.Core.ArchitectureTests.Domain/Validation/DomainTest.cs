@@ -9,14 +9,7 @@ internal sealed record DomainTest(Type Type, string RelativePath, string[]? Test
     internal static DomainTest Read(Type type, string root, HashSet<string> sources)
     {
         var relativePath = TestPath.For(type);
-        var path = Path.Combine(root, relativePath);
-        if (!File.Exists(path))
-        {
-            return new DomainTest(type, relativePath, null);
-        }
-
-        var names = sources.Contains(path) ? TestSources.MethodNames(File.ReadAllText(path)) : [];
-        return new DomainTest(type, relativePath, names);
+        return new DomainTest(type, relativePath, TestSources.Read(root, relativePath, sources));
     }
 
     internal IEnumerable<string> MissingMethods()

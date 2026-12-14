@@ -40,6 +40,25 @@ public sealed class WritePersistenceTests
         write.ConfigurationViolations().ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A matching configuration does not need an inline declaration")]
+    public void ConfigurationViolations_WithMatchingConfiguration_DoesNotReadSource()
+    {
+        var write = Create(typeof(OtherConfiguration)) with { Aggregate = typeof(FirstRepository) };
+        write.Entities.Add(nameof(FirstRepository));
+
+        write.ConfigurationViolations().ShouldBeEmpty();
+        write.Inline.IsValueCreated.ShouldBeFalse();
+    }
+
+    [Fact(DisplayName = "An inline alias cannot substitute a configuration for a different type")]
+    public void ConfigurationViolations_WithSeparateAliasConfiguration_RequiresAggregateDeclaration()
+    {
+        var write = Create(typeof(OtherConfiguration)) with { AlternateName = nameof(FirstRepository) };
+        write.Entities.Add(nameof(FirstRepository));
+
+        write.ConfigurationViolations().Single().ShouldContain("must declare");
+    }
+
     [Fact(DisplayName = "An alternate entity must be present in both the inline declaration and actual model")]
     public void ConfigurationViolations_WithAlternateName_RequiresBothChecks()
     {
