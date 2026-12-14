@@ -20,7 +20,7 @@
         <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
         <PackageReference Include="Humanizer.Core" />
         <PackageReference Include="Microsoft.Extensions.Configuration" />
-        <PackageReference Include="PANiXiDA.Core.Infrastructure.Persistence.Ef" ExcludeAssets="analyzers" />
+        <PackageReference Include="PANiXiDA.Core.Infrastructure.Persistence.Ef" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>
@@ -29,4 +29,9 @@
         <None Update="build/$(PackageId).targets;build/EntityFrameworkChecks.cs.txt"
               Pack="true" PackagePath="build/%(Filename)%(Extension)" />
     </ItemGroup>
+    <Target Name="OmitPersistenceRegistrations" BeforeTargets="CoreCompile">
+        <ItemGroup>
+            <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.Filename)' == 'PANiXiDA.Core.Infrastructure.Persistence.Ef.SourceGenerators'" />
+        </ItemGroup>
+    </Target>
 </Project>

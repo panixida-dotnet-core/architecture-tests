@@ -1,8 +1,11 @@
 # PANiXiDA.Core.ArchitectureTests
 
-`PANiXiDA.Core.ArchitectureTests` is a NuGet package that checks layer dependencies and module boundaries in .NET applications.
+Run reusable architecture checks alongside your application tests with `dotnet test`. Two NuGet packages target .NET 10 and xUnit v3.
 
-The package adds 14 independent tests to an existing xUnit project. Run `dotnet test` to check the application without writing a test class, listing assemblies, or editing the solution.
+| Package | Scope |
+| --- | --- |
+| `PANiXiDA.Core.ArchitectureTests` | 14 checks for module structure and dependencies. No EF Core or database provider dependency. |
+| `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Two additional runtime checks for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
 
 ## Status
 
@@ -12,13 +15,6 @@ The package adds 14 independent tests to an existing xUnit project. Run `dotnet 
 [![Target Framework](https://img.shields.io/badge/target-net10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-## Features
-
-- Detect forbidden type dependencies with ArchUnitNET.
-- Catch direct project references even when no code uses them.
-- Find missing layers and dependencies on another module's internal assemblies.
-- Verify the configuration class and source file for each module in the Host project.
-
 ## Requirements
 
 - .NET 10 SDK and a C# test project targeting `net10.0` with a direct reference to `xunit.v3`.
@@ -27,7 +23,7 @@ The package adds 14 independent tests to an existing xUnit project. Run `dotnet 
 
 ## Installation
 
-Reference the package in **one** test project. `PrivateAssets="all"` keeps the dependency local to that project. Use a version available from your NuGet feed.
+Reference the base package in **one** test project. `PrivateAssets="all"` keeps the dependency local to that project. Use a version available from your NuGet feed.
 
 ```xml
 <ItemGroup>
@@ -49,22 +45,46 @@ With Central Package Management, pin the version in `Directory.Packages.props` a
 </ItemGroup>
 ```
 
-## Architecture conventions
+### Entity Framework Core
 
-A module consists of projects that share a name prefix. For example, `Shop.Orders.Domain` and `Shop.Orders.Application` belong to `Shop.Orders`. Any layer required by the selected profile can identify a module.
+For applications using Core EF persistence, add the extension to the same test project. Pin both packages to the same release in `Directory.Packages.props`. The extension references the base library. Both direct references are needed to generate all 16 tests.
 
-Both profiles require the same four direct references in each module. The table shows the full `Modular` rules. “Own” means the target belongs to the same module. The `Template` profile does not require Contracts or Common projects.
+```xml
+<ItemGroup>
+  <PackageReference Include="PANiXiDA.Core.ArchitectureTests" PrivateAssets="all" />
+  <PackageReference Include="PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore" PrivateAssets="all" />
+  <ProjectReference Include="../../src/**/*.csproj" />
+</ItemGroup>
+```
 
-| Layer | Required direct references | Optional direct references | Forbidden type dependencies |
-| --- | --- | --- | --- |
-| Contracts | None | None | Domain, Application, Infrastructure, Presentation, Host, Common |
-| Common | None | None | All module layers and Host |
-| Domain | None | None | Contracts, Application, Infrastructure, Presentation, Host, Common |
-| Application | Own Domain | Common | Contracts, Infrastructure, Presentation, Host |
-| Infrastructure | Own Domain and Application | Any Contracts, Common | Presentation and Host |
-| Presentation | Own Application | Any Contracts, Common | Domain, Infrastructure and Host |
+Keep existing project references when they already supply each module's Domain, Application and Infrastructure assemblies and their runtime dependencies. The wildcard is a single option for a test project under `tests/<project>/`. No module list or solution edit is required. The base package's fallback copies metadata inputs only. The extension needs a runnable project graph.
 
-Only Infrastructure, Presentation, and Host can reference Contracts projects directly. Contracts can use their own types. Host can reference other layers freely.
+The extension uses the same root, profile and module prefixes as the base library. It invokes each module's public static `AddInfrastructure(IServiceCollection, IConfiguration, ...)` and resolves services within a fresh scope. Additional parameters receive their declared defaults or null. It reads EF's relational model without opening a connection, executing a query or applying migrations. Registration and context setup must also be safe to run offline.
+
+No bootstrap is needed if registration accepts empty configuration. Otherwise add a partial class to your test project with just the settings required by your modules. Use test values and leave production secrets out.
+
+```csharp
+using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
+
+namespace PANiXiDA.Core.ArchitectureTests.Generated;
+
+public sealed partial class EntityFrameworkChecks
+{
+    static partial void Configure(EntityFrameworkOptions options)
+    {
+        options.Configuration["ConnectionStrings:PostgreSqlConnectionString"] =
+            "Host=localhost;Database=architecture-tests";
+    }
+}
+```
+
+For a different composition root, assign `options.CreateServices` a delegate receiving the infrastructure assembly and configuration. Return an `IServiceCollection` containing your scoped context factories and repositories. To change provider exclusions, set `options.IgnoreColumn` to a predicate taking the EF provider name and store column name. The default excludes PostgreSQL system columns only for the Npgsql provider.
+
+### Conventions
+
+Projects in a module share a name prefix. For example, `Shop.Sales.Domain` and `Shop.Sales.Application` belong to `Shop.Sales`. Any layer required by the selected profile can identify a module.
+
+For a `Sales` module with an `Order` aggregate, the extension expects `SalesReadDbContext` in `Infrastructure.Persistence.Core`, `IOrdersReadRepository` in `Application.Orders.Abstractions`, and `OrdersReadRepository` plus `DbModels.OrderReadDbModel` under `Infrastructure.Persistence.Features.Orders.Read`. Feature names use English pluralization. Read contexts derive from `ReadDbContext<>`. Write context names end in `WriteDbContext`. The extension compares the mapped tables within each module using their schema, store names, provider CLR types and nullability.
 
 ArchUnitNET checks compiled types. The package verifies assembly references before reporting a violation because generated types can share a name across assemblies. The isolation check also uses these references to detect dependencies on another module's internal layers.
 
@@ -131,7 +151,7 @@ NuGet imports `build/PANiXiDA.Core.ArchitectureTests.targets`. The target genera
 
 The target reuses assemblies copied by ordinary project references. It restores and builds unreferenced projects and those referenced with `Private="false"` or `ReferenceOutputAssembly="false"`, then copies their assemblies into the test output. For this step, place `Directory.Build.props` at the repository root, use `tests/<project>/`, or set `ArchitectureTestsRoot` explicitly.
 
-The checks read assembly metadata directly, so the test project can inspect Host without installing its runtime dependencies.
+The base checks inspect Host through metadata. The EF extension uses its own target to generate `EntityFrameworkChecks` and loads the referenced module assemblies at runtime.
 
 ## Development
 
@@ -166,29 +186,26 @@ dotnet test --configuration Release
 dotnet pack --configuration Release --no-restore --output ./out
 ```
 
-Nerdbank.GitVersioning tracks package inputs in `version.json`. The package includes the library, the MSBuild target, the xUnit test template, this README, and the package icon.
-
-To try a local build, add `-p:PackageVersion=1.0.0-local` to the pack command and use `./out` as a NuGet source. Reference `1.0.0-local` in the test project. With Central Package Management, use `VersionOverride="1.0.0-local"` if overrides are enabled.
+Nerdbank.GitVersioning tracks both libraries through `version.json`. A solution pack produces two NuGet packages with the same version. Each contains its library, build target, xUnit template, README and icon. Use `./out` as a local source and install the version recorded in the generated packages.
 
 ### Continuous integration
 
-Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests` to include the library in the coverage report.
+Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` to include both libraries in the coverage report.
 
-Publishing from `main` requires successful formatting, tests, and the SonarQube Quality Gate.
+Publishing from `main` requires successful formatting, tests and the SonarQube Quality Gate. The shared workflow packs the solution and pushes `./out/*.nupkg`. The publishing key must cover both package IDs. A partial release can leave one ID published. To recover, verify that any existing package is from the same release, then push only the missing artifact or retry with the original artifacts and `dotnet nuget push "./out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate` using configured credentials. A plain rerun of the shared publish job can fail with HTTP 409. Never reuse a published version for changed content.
 
 ## Project Structure
 
 ```text
 .
 ├── src/
-│   └── PANiXiDA.Core.ArchitectureTests/
-│       ├── build/
-│       ├── Discovery/
-│       ├── Profiles/
-│       └── Validation/
+│   ├── PANiXiDA.Core.ArchitectureTests/
+│   └── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore/
 ├── tests/
 │   ├── PANiXiDA.Core.ArchitectureTests.UnitTests/
-│   └── PANiXiDA.Core.ArchitectureTests.IntegrationTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.IntegrationTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests/
+│   └── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests/
 ├── PANiXiDA.Core.ArchitectureTests.slnx
 ├── Directory.Build.props
 ├── Directory.Build.targets
