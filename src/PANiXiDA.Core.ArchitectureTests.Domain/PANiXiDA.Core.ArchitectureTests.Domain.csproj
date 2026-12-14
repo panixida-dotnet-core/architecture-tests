@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
+
+        <AssemblyName>PANiXiDA.Core.ArchitectureTests.Domain</AssemblyName>
+
+        <PackageId>PANiXiDA.Core.ArchitectureTests.Domain</PackageId>
+        <Description>Reusable architecture tests for domain unit test conventions in .NET applications.</Description>
+        <PackageTags>dotnet;architecture;architecture-tests;domain;unit-testing;xunit;roslyn</PackageTags>
+
+        <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Nerdbank.GitVersioning">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/DomainChecks.cs.txt"
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>

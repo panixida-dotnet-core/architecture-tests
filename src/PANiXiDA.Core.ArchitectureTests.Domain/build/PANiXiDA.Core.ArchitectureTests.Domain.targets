@@ -1,0 +1,21 @@
+<Project>
+  <Target Name="PANiXiDADomainChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_DomainChecksFile>$(IntermediateOutputPath)PANiXiDA.DomainChecks.g.cs</_DomainChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="DomainTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="DomainTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="DomainTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)DomainChecks.cs.txt"
+          DestinationFiles="$(_DomainChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_DomainChecksFile)" />
+      <FileWrites Include="$(_DomainChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>
