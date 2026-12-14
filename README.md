@@ -192,6 +192,8 @@ Nerdbank.GitVersioning tracks both libraries through `version.json`. A solution 
 
 Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` to include both libraries in the coverage report.
 
+The `package-coverage` job combines the existing test artifacts, verifies that both libraries are represented, checks the repository coverage threshold and sends that report to SonarQube. It does not rerun tests.
+
 Publishing from `main` requires successful formatting, tests and the SonarQube Quality Gate. The shared workflow packs the solution and pushes `./out/*.nupkg`. The publishing key must cover both package IDs. A partial release can leave one ID published. To recover, verify that any existing package is from the same release, then push only the missing artifact or retry with the original artifacts and `dotnet nuget push "./out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate` using configured credentials. A plain rerun of the shared publish job can fail with HTTP 409. Never reuse a published version for changed content.
 
 ## Project Structure

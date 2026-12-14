@@ -22,10 +22,54 @@ jobs:
           registry-user: ${{ secrets.REGISTRY_USER }}
           registry-token: ${{ secrets.REGISTRY_TOKEN }}
 
-    sonar:
+    package-coverage:
         needs: tests
+        runs-on: ubuntu-latest
+        permissions:
+          contents: read
+        steps:
+          - uses: actions/checkout@v7
+            with:
+              ref: ${{ github.event.pull_request.head.sha || github.sha }}
+              persist-credentials: false
+          - uses: actions/setup-dotnet@v6
+            with:
+              global-json-file: global.json
+          - uses: actions/download-artifact@v8
+            with:
+              pattern: test-results-*
+              path: tests-report
+              merge-multiple: true
+          - name: Include both package assemblies in the SonarQube report
+            env:
+              THRESHOLD: ${{ vars.COVERAGE_THRESHOLD }}
+            run: |
+              set -euo pipefail
+              dotnet tool install --tool-path "$RUNNER_TEMP/tools" dotnet-reportgenerator-globaltool --version 5.5.11
+              "$RUNNER_TEMP/tools/reportgenerator" \
+                -reports:"tests-report/*/coverage.cobertura.xml" -targetdir:coverage \
+                -reporttypes:"SonarQube;MarkdownSummary;TextSummary" \
+                -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore" \
+                -filefilters:"-*/obj/*;-*/Migrations/*"
+              cat coverage/Summary.md >> "$GITHUB_STEP_SUMMARY"
+              for project in src/*/*.csproj; do
+                grep -F "/$(basename "$project" .csproj)/" coverage/SonarQube.xml > /dev/null
+              done
+              awk -v threshold="${THRESHOLD:?}" '/^ *(Line|Branch) coverage:/ {
+                print; count++; if ($3 + 0 < threshold) exit 1
+              } END { if (count != 2) exit 1 }' coverage/Summary.txt
+          - uses: actions/upload-artifact@v7
+            with:
+              name: package-coverage
+              path: coverage/SonarQube.xml
+              if-no-files-found: error
+              retention-days: 1
+
+    sonar:
+        needs: package-coverage
         uses: PANiXiDA-Infrastructure/ci-cd/.github/workflows/dotnet-sonar.yml@main
         with:
+          coverage-artifact: package-coverage
           project-key: ${{ vars.SONAR_PROJECT_KEY }}
         secrets:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
