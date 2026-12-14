@@ -16,7 +16,10 @@ public sealed class ModuleServicesTests
 
         services.Single().ImplementationInstance.ShouldBe("west-42");
     }
+}
 
+internal static class Registration
+{
     public static void AddInfrastructure(IServiceCollection services, IConfiguration configuration, object? unused, int count = 42)
     {
         unused.ShouldBeNull();
