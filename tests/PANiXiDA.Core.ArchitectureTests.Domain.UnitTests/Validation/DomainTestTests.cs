@@ -14,6 +14,18 @@ public sealed class DomainTestTests
         test.MissingMethods().ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A public test alone leaves internal static and protected internal instance methods untested")]
+    public void MissingMethods_WithOnlyPublicMethodNamed_ReportsBothAccessibleNonPublicMethods()
+    {
+        var test = new DomainTest(typeof(Example), "ExampleTests.cs", ["Change_Should_Work"]);
+
+        var violations = test.MissingMethods().ToArray();
+
+        violations.Length.ShouldBe(2);
+        violations.ShouldContain(message => message.Contains("Load_Should_", StringComparison.Ordinal));
+        violations.ShouldContain(message => message.Contains("Save_Should_", StringComparison.Ordinal));
+    }
+
     [Fact(DisplayName = "An overload group needs one matching test name per overload")]
     public void MissingMethods_WithInsufficientNames_ReportsCountAndPath()
     {
