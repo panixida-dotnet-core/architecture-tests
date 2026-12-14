@@ -202,12 +202,16 @@ public sealed class ArchitectureChecksTests
         }
         else
         {
-            dependencies.ShouldNotContain(roslyn);
             dependencies.ShouldNotContain(ExtensionId);
             dependencies.ShouldNotContain("PANiXiDA.Core.Infrastructure.Persistence.Ef");
             if (id == ConventionsId)
             {
                 dependencies.ShouldContain(DomainId);
+                dependencies.ShouldContain(roslyn);
+            }
+            else
+            {
+                dependencies.ShouldNotContain(roslyn);
             }
         }
     }
