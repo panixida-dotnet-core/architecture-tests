@@ -54,7 +54,8 @@ jobs:
           {
               static partial void Configure(EntityFrameworkOptions options)
               {
-                  options.Configuration["ConnectionStrings:PostgreSqlConnectionString"] = "Host=localhost;Database=architecture-tests";
+                  options.Configuration["ConnectionStrings:PostgreSqlConnectionString"] =
+                      "Host=localhost;Database=architecture-tests";
                   options.Configuration["FileManager:S3Storage:BucketName"] = "architecture-tests";
                   var register = options.CreateServices;
                   options.CreateServices = (assembly, config) =>
