@@ -19,6 +19,8 @@ public sealed class IntegrationMethodsTests
                 public void MissingAttribute() { }
                 [Fake] public void Fake() { }
                 [Fact] public int Unsupported() => 0;
+                [Fact] public CustomTask Custom() => throw new Exception();
+                [Fact] public System.Threading.Tasks.Task QualifiedReturn() => throw new Exception();
                 [Fact] public Task Async() => throw new Exception();
                 [Theory] public ValueTask<int> Value() => throw new Exception();
                 // [Fact] public void Commented() { }
