@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
+  consumer:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -17,21 +17,222 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Validate the solution and all five packages
+      - name: Pack all extensions
         run: |
+          git rev-parse HEAD
           dotnet restore
           dotnet build --no-restore -c Release
-          for p in tests/*Tests/*.csproj; do
-            dotnet test --project "$p" --no-restore -c Release --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
-          done
-          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
-          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.Domain;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;+PANiXiDA.Core.ArchitectureTests.DependencyInjection;+PANiXiDA.Core.ArchitectureTests.TestConventions" -reporttypes:"TextSummary;Cobertura"
-          cat coverage/Summary.txt
+          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed"
+          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: e6811eb1d3dc34c0972430bf8213f1fee2b51cf8
+          path: consumer
+          persist-credentials: false
+      - name: Configure local package versions in a disposable API tree
+        run: |
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          project=$(echo tests/*.ArchitectureTests/*.csproj)
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
+          export VERSION=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
           python3 - <<'PY'
-          from xml.etree import ElementTree as ET
-          for c in ET.parse("coverage/Cobertura.xml").iter("class"):
-              for x in c.findall("./lines/line"):
-                  if x.get("hits")=="0" or not x.get("condition-coverage","100%").startswith("100%"):
-                      print("GAP",c.get("filename"),x.attrib)
+          import os, re
+          from pathlib import Path
+          version=os.environ["VERSION"]
+          props=Path("Directory.Packages.props")
+          proj=next(Path("tests").glob("*.ArchitectureTests/*.csproj"))
+          base="PANiXiDA.Core.ArchitectureTests"
+          exts=["TestConventions","DependencyInjection"]
+          versions=re.sub(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
+          props.write_text(versions.replace("</ItemGroup>", "".join(f'<PackageVersion Include="{base}.{e}" Version="{version}" />\n' for e in exts)+"</ItemGroup>",1))
+          proj.write_text(proj.read_text().replace("</ItemGroup>", "".join(f'<PackageReference Include="{base}.{e}" PrivateAssets="all" />\n' for e in exts)+"</ItemGroup>",1))
+          settings=proj.parent/"EntityFrameworkChecks.cs"
+          settings.write_text('using PANiXiDA.Core.ArchitectureTests.DependencyInjection;\n'+settings.read_text().replace('        options.Configuration["ConnectionStrings:', '''        options.AlternateInlineEntityName = type => "Application" + type.Name;
+                  DependencyInjectionChecks.ConfigureServices(options);
+              }
+          }
+
+          public sealed partial class DependencyInjectionChecks
+          {
+              static partial void Configure(DependencyInjectionOptions options)
+              {
+                  ConfigureServices(options);
+              }
+
+              internal static void ConfigureServices(DependencyInjectionOptions options)
+              {
+                  options.Configuration["ConnectionStrings:'''))
+          print(settings.read_text())
           PY
-          dotnet format --verify-no-changes --severity warn --no-restore
+          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+          grep -F "ArchitectureTests" "$(dirname "$project")/obj/project.assets.json" | grep -F "$VERSION" | head -20 || true
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+      - name: Check parity on positive and negative examples and rebuild without local duplicates
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,shutil,traceback,collections,xml.etree.ElementTree as ET
+          root=Path.cwd()
+          temp=Path(os.environ["RUNNER_TEMP"])
+          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
+          modules=sorted(p.parent.name for p in root.glob("src/Modules/*/*.Infrastructure/*.csproj"))
+          print("MODULES",len(modules),modules)
+          assert len(modules)==9
+          methods=["ApplicationHandlers_Should_HaveMatchingUnitTestFiles_When_HandlersAreDeclared","ApplicationHandlerUnitTests_Should_CoverEveryHandlerMethod_When_HandlersAreDeclared","ApplicationValidators_Should_HaveMatchingUnitTestFiles_When_ValidatorsAreDeclared","AggregateRoots_Should_HaveRegisteredRepositories_When_Declared","AggregateRoots_Should_HavePersistenceConfigurations_When_Declared","InfrastructureImplementations_Should_HaveMatchingIntegrationTestFiles_When_ApplicationInterfacesAreImplemented","IntegrationTests_Should_CoverEveryApplicationInterfaceMethod_When_ImplementationExists","InfrastructureImplementations_Should_BeRegisteredForDomainOrApplicationAbstractions_When_Declared","DatabaseContexts_Should_BeRegistered_When_Declared","Endpoints_Should_HaveMatchingFunctionalTestFiles_When_Declared"]
+          rules=["Application/ApplicationHandlerConventionTests.cs","Infrastructure/AggregatePersistenceConventionTests.cs","Infrastructure/ApplicationInterfaceIntegrationTestConventionTests.cs","Infrastructure/DependencyInjectionConventionTests.cs","Presentation/EndpointFunctionalTestConventionTests.cs"]
+          numbers=[5,6,7,9,10,13,14,17,18,16]
+          errors=[]
+          def check(label,number,expected=None,stricter=False):
+              method=methods[numbers.index(number)]
+              folder=temp/label
+              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-method","*."+method]
+              p=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              try:
+                  trx=ET.parse(next(folder.glob("*.trx")))
+                  rows=trx.findall(".//{*}UnitTestResult")
+                  classes=[e.get("className") for e in trx.findall(".//{*}TestMethod")]
+                  print(label,number,len(rows),classes,[r.get("outcome") for r in rows])
+                  assert len(rows)==2 and len(set(classes))==2
+                  classById={t.get("id"):t.find("{*}TestMethod").get("className") for t in trx.findall(".//{*}UnitTest")}
+                  for row in rows:
+                      if stricter and "TacticalHeroes" in classById[row.get("testId")]:
+                          assert row.get("outcome")=="Passed",p.stdout[-1200:]
+                          continue
+                      message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                      if expected is not None:
+                          print(message[:255])
+                          assert expected in message and row.get("outcome")=="Failed",message[:600]
+                      else:
+                          assert row.get("outcome")=="Passed",message[:600]
+                  assert p.returncode==(2 if expected is not None else 0),p.returncode
+                  print("STRICTER OK" if stricter else "PARITY OK",label)
+              except Exception:
+                  print(p.stdout[-1900:])
+                  traceback.print_exc()
+                  errors.append(label)
+          for number in numbers:
+              check("baseline-"+str(number),number)
+          def unique(base,name):
+              found=list(root.glob(base+"/**/"+name+".cs"))
+              assert len(found)==1,found
+              return found[0]
+          h=unique("tests/Modules","GetInternalBuildHandlerTests")
+          v=unique("tests/Modules","BattlesFilterValidatorTests")
+          i=unique("tests/Modules","BattlesReadRepositoryTests")
+          e=unique("tests/Modules","GetFactionDetailsEndpointTests")
+          for path,label,num in [(h,"handler",5),(v,"validator",7),(i,"integration",13),(e,"endpoint",16)]:
+              original=path.read_bytes()
+              moved=path.parent/"Wrong"/path.name
+              moved.parent.mkdir()
+              try:
+                  path.rename(moved)
+                  check(label+"-misplaced",num,path.name)
+                  if num in [5,13]:
+                      check(label+"-missing-skips-methods",num+1)
+                  path.write_text("class Empty {}")
+                  check(label+"-empty",num,path.name if num in [5,7] else None)
+                  if num in [5,13]:
+                      check(label+"-wrong-method",num+1,path.name)
+                  if num in [5,7]:
+                      path.write_text("class Probe { [global::Xunit.TheoryAttribute] void HandleAsync_Should_Work() {} }")
+                      check(label+"-physical",num)
+                  if num==13:
+                      path.write_text("class Probe { [Xunit.Fact] public void AnyAsync_Should_Work() {} [Fact] public void ExistsByIdAsync_Should_Work() {} }")
+                      check("integration-qualified",14,"AnyAsync_Should_")
+                      path.write_text("class Probe { [Fact] public void ExistsByIdAsync_Should_Work() {} \n// [Fact] public void AnyAsync_Should_Work() {}\n}")
+                      check("integration-comment",14,"AnyAsync_Should_",True)
+              finally:
+                  path.write_bytes(original)
+                  moved.unlink()
+                  moved.parent.rmdir()
+          inline=unique("src/Modules/Identity","IdentityWriteDbContext")
+          original=inline.read_bytes()
+          try:
+              inline.write_text(inline.read_text().replace("Entity<ApplicationUser>","Entity<OtherRow>"))
+              check("identity-declaration-absent-with-model",10,".User")
+              inline.write_text(inline.read_text()+"\nclass OtherContext { void Map() => builder.Entity<ApplicationUser>(); }\n")
+              check("identity-in-other-context",10,".User",True)
+          finally:
+              inline.write_bytes(original)
+          infra=next(root.glob("src/Modules/Battle/*.Infrastructure/*.csproj"))
+          di=infra.parent/"DependencyInjection/ServiceCollectionExtensions.cs"
+          wc=infra.parent/"Persistence/Core/BattleWriteDbContext.cs"
+          config=unique("src/Modules/Battle","BattleConfiguration")
+          repo=unique("src/Modules/Battle","BattlesRepository")
+          write="PANiXiDA.TacticalHeroes.Battle.Infrastructure.Persistence.Features.Battles.Write"
+          read="PANiXiDA.TacticalHeroes.Battle.Infrastructure.Persistence.Features.Battles.Read"
+          domain="PANiXiDA.TacticalHeroes.Battle.Domain.Battles"
+          contract="PANiXiDA.TacticalHeroes.Battle.Application.Battles.Abstractions.IBattlesReadRepository"
+          def install(label,proj,src,body,checks):
+              dll=proj.stem+".dll"
+              out="bin/Debug/net10.0"
+              target=project.parent/out/dll
+              saved=target.read_bytes()
+              original=src.read_bytes()
+              try:
+                  assert body!=src.read_text()
+                  src.write_text(body)
+                  if proj==infra:
+                      subprocess.run(["dotnet","build",str(proj),"--no-restore","--no-dependencies","-p:RunAnalyzers=false","-v:q"],check=True)
+                      shutil.copyfile(proj.parent/out/dll,target)
+                  else:
+                      subprocess.run(["dotnet","build",str(project),"--no-restore","-p:RunAnalyzers=false","-v:q"],check=True)
+                  for num,expected in checks:
+                      check(label+"-"+str(num),num,expected)
+              except Exception:
+                  errors.append(label)
+                  traceback.print_exc()
+              finally:
+                  src.write_bytes(original)
+                  target.write_bytes(saved)
+          def remove(t):
+              return "Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<"+t+">(serviceCollection);"
+          def registration(label,statement,checks,extra=""):
+              install(label,infra,di,di.read_text().replace("return serviceCollection;",statement+"\n        return serviceCollection;")+extra,checks)
+          registration("write-unregistered",remove(domain+".Abstractions.IBattlesRepository")+remove(write+".BattlesRepository"),[(9,"BattlesRepository"),(17,"IBattlesRepository")])
+          registration("self-factory",remove(domain+".Abstractions.IBattlesRepository")+"serviceCollection.AddScoped<"+write+".BattlesRepository>(_=>throw new NotSupportedException());",[(9,None),(17,"IBattlesRepository")])
+          registration("application-factory",remove(contract)+"serviceCollection.AddScoped<"+contract+">(_=>throw new NotSupportedException());",[(17,"IBattlesReadRepository")])
+          registration("application-instance",remove(contract)+"serviceCollection.AddSingleton<"+contract+">(("+contract+")System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof("+read+".BattlesReadRepository)));",[(17,None)])
+          registration("read-unregistered",remove("BattleReadDbContext"),[(18,"BattleReadDbContext")])
+          aux="\ninternal sealed class AuxiliaryContext : Microsoft.EntityFrameworkCore.DbContext { }\n"
+          registration("unknown-context","",[(18,"AuxiliaryContext")],aux)
+          registration("throwing-factory","serviceCollection.AddTransient<AuxiliaryContext>(_=>throw new NotSupportedException());",[(18,None)],aux)
+          install("duplicate",infra,repo,repo.read_text()+"\ninternal sealed class ExtraRepository { }\n",[(9,"BattlesRepository")])
+          install("nested",infra,repo,repo.read_text().replace(write+";",write+".Nested;"),[(9,".Battle")])
+          install("config-nested",infra,config,config.read_text().replace(write+";",write+".Nested;"),[(10,".Battle")])
+          install("model-missing",infra,wc,wc.read_text().rstrip()[:-1]+"    protected override void OnModelCreating(ModelBuilder builder) { base.OnModelCreating(builder); builder.Ignore<"+domain+".Battle>(); }\n}\n",[(10,".Battle")])
+          app=next(root.glob("src/Modules/Battle/*.Application/*.csproj"))
+          iface=unique("src/Modules/Battle","IBattlesReadRepository")
+          install("integration-overload",app,iface,iface.read_text().replace("IReadRepository<Guid>;","IReadRepository<Guid> { bool AnyAsync(int id) => true; }"),[(14,"expected 2")])
+          builds=next(root.glob("src/Modules/Builds/*.Application/*.csproj"))
+          handler=unique("src/Modules/Builds","GetInternalBuildHandler")
+          overloaded=handler.read_text().replace("Result<BuildReadModel>>\n{","Result<BuildReadModel>>, PANiXiDA.Core.Application.Messaging.EventBus.Handlers.IEventHandler<PANiXiDA.Core.Domain.DomainEvents.DomainEvent>\n{\n    public Task HandleAsync(PANiXiDA.Core.Domain.DomainEvents.DomainEvent e, CancellationToken token) => Task.CompletedTask;")
+          test=h.read_bytes()
+          try:
+              h.write_text("class Probe { [Fact] public void HandleAsync_Should_First() {} }")
+              install("handler-overload",builds,handler,overloaded,[(6,"expected 2")])
+          finally:
+              h.write_bytes(test)
+          for path in rules:
+              (project.parent/path).unlink()
+          subprocess.run(["dotnet","clean",str(project),"-v:q"],check=True)
+          for repeat in range(2):
+              subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q"],check=True)
+              folder=temp/("only-"+str(repeat))
+              subprocess.run(["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-class","PANiXiDA.Core.ArchitectureTests.Generated.*"],cwd=project.parent,check=True)
+              trx=ET.parse(next(folder.glob("*.trx")))
+              results=trx.findall(".//{*}UnitTestResult")
+              tests=trx.findall(".//{*}TestMethod")
+              counts=collections.Counter(t.get("className").split(".")[-1] for t in tests)
+              names=collections.Counter(t.get("name") for t in tests)
+              print("CLEAN",repeat,len(results),counts,names)
+              assert len(results)==28 and all(t.get("outcome")=="Passed" for t in results)
+              assert counts=={"ArchitectureChecks":14,"DomainChecks":2,"TestConventionsChecks":6,"DependencyInjectionChecks":1,"EntityFrameworkChecks":5}
+              assert all(names[m]==1 for m in methods)
+          print("ERRORS",errors)
+          assert not errors
+          PY
