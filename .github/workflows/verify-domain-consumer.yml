@@ -17,15 +17,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Build and run all six test projects
+      - name: Validate the solution and both Domain suites
         run: |
           dotnet restore
           dotnet build --no-restore -c Release
-          for p in tests/*Tests/*.csproj; do
+          for p in tests/*ArchitectureTests.Domain.*Tests/*.csproj; do
             dotnet test --project "$p" --no-restore --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
           done
           dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
-          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;+PANiXiDA.Core.ArchitectureTests.Domain" -filefilters:"-*/obj/*;-*/Migrations/*" -reporttypes:"TextSummary;Cobertura"
+          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests.Domain" -reporttypes:"TextSummary;Cobertura"
           cat coverage/Summary.txt
           python3 - <<'PY'
           from xml.etree import ElementTree as ET
@@ -35,3 +35,210 @@ jobs:
                       print("GAP",c.get("filename"),x.attrib)
           PY
           dotnet format --verify-no-changes --severity warn --no-restore
+      - name: Check installing the three real packages together
+        if: success()
+        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1b62f116d5f6b773b59028094ab220ce7e7000d9
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack and check isolation
+        run: |
+          git rev-parse HEAD
+          dotnet restore
+          dotnet pack . -c Release --no-restore --output "$RUNNER_TEMP/feed"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,zipfile,xml.etree.ElementTree as ET
+          feed=Path(os.environ["RUNNER_TEMP"])/"feed"
+          packages={}
+          base="PANiXiDA.Core.ArchitectureTests"
+          for p in feed.glob("*.nupkg"):
+              with zipfile.ZipFile(p) as z:
+                  spec=ET.fromstring(z.read(next(n for n in z.namelist() if n.endswith(".nuspec"))))
+                  id=spec.find(".//{*}metadata/{*}id").text
+                  version=spec.find(".//{*}metadata/{*}version").text
+                  deps={x.get("id"):x.get("version") for x in spec.findall(".//{*}dependency")}
+                  print("PACKAGE",id,version,deps)
+                  packages[id]=version
+                  if id==base: assert set(deps)=={"TngTech.ArchUnitNET"}
+                  if id!=base+".Domain": assert "Microsoft.CodeAnalysis.CSharp" not in deps
+                  if id==base+".Domain":
+                      assert deps[base]==version and "Microsoft.CodeAnalysis.CSharp" in deps
+                      assert not any("EntityFramework" in x or "Persistence" in x or "Core.Domain" in x for x in deps)
+          assert set(packages)=={base,base+".Domain",base+".EntityFrameworkCore"}
+          assert len(set(packages.values()))==1
+          PY
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: 294f5bd3e5b77e60dc58e4f46873c6f8dbe34b3b
+          path: consumer
+          persist-credentials: false
+      - name: Add the domain extension to the existing API test project
+        run: |
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          project=tests/PANiXiDA.TacticalHeroes.ArchitectureTests/PANiXiDA.TacticalHeroes.ArchitectureTests.csproj
+          id=PANiXiDA.Core.ArchitectureTests
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
+          version=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
+          sed -i "/Include=\"$id\"/s/Version=\"[^\"]*\"/Version=\"$version\"/" Directory.Packages.props
+          sed -i "/Include=\"$id\"/a\        <PackageVersion Include=\"$id.Domain\" Version=\"$version\" />" Directory.Packages.props
+          sed -i "/Include=\"$id\"/a\        <PackageReference Include=\"$id.Domain\" PrivateAssets=\"all\" />" "$project"
+          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+          grep -F "$id.Domain/$version" "$(dirname "$project")/obj/project.assets.json"
+          grep -F "$id/$version" "$(dirname "$project")/obj/project.assets.json"
+          cat > "$(dirname "$project")/DiscoveryProbe.cs" <<'CS'
+          using System.Reflection;
+          using System.Runtime.CompilerServices;
+          using System.Text.Json;
+          using PANiXiDA.Core.ArchitectureTests.Domain;
+          using PANiXiDA.TacticalHeroes.ArchitectureTests.Domain;
+          public sealed class DiscoveryProbe
+          {
+              [Fact]
+              public void DomainDiscovery_Should_MatchOriginal()
+              {
+                  var root = AppContext.BaseDirectory;
+                  while (!Directory.Exists(Path.Combine(root, "src"))) root = Directory.GetParent(root)!.FullName;
+                  var old = typeof(DomainTypeUnitTestConventionTests).GetMethod("GetDomainTypes",
+                      BindingFlags.Static | BindingFlags.NonPublic, [typeof(string)])!;
+                  var legacy = ((Array)old.Invoke(null, [root])!).Cast<object>().ToDictionary(
+                      x => (Type)x.GetType().GetProperty("Type")!.GetValue(x)!,
+                      x => Path.GetRelativePath(root, (string)x.GetType().GetProperty("ExpectedTestFilePath")!.GetValue(x)!));
+                  var suite = DomainSuite.Discover(root);
+                  var field = typeof(DomainSuite).GetField("_tests", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                  var current = ((Array)field.GetValue(suite)!).Cast<object>().ToDictionary(
+                      x => (Type)x.GetType().GetProperty("Type")!.GetValue(x)!,
+                      x => (string)x.GetType().GetProperty("RelativePath")!.GetValue(x)!);
+                  Assert.NotEmpty(legacy);
+                  Assert.Equal(legacy.Count, current.Count);
+                  foreach (var item in legacy) Assert.Equal(item.Value, current[item.Key]);
+                  var oldNames = PANiXiDA.TacticalHeroes.ArchitectureTests.Tests.TestSourceDiscovery.GetTestMethods().ToLookup(x => x.RelativePath,x=>x.Name);
+                  foreach (var item in (Array)field.GetValue(suite)!)
+                  {
+                      var expected = (string)item.GetType().GetProperty("RelativePath")!.GetValue(item)!;
+                      var names = (string[])item.GetType().GetProperty("TestNames")!.GetValue(item)!;
+                      Assert.Equal(oldNames[expected].ToArray(),names);
+                  }
+                  var methods = legacy.SelectMany(item => item.Key.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public |
+                      BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)
+                      .Where(method => !method.IsSpecialName && (method.IsPublic || method.IsAssembly || method.IsFamilyOrAssembly)
+                          && method.GetCustomAttribute<CompilerGeneratedAttribute>() == null)
+                      .GroupBy(m => m.Name)
+                      .Select(group => new { file = item.Value, name = group.Key, count = group.Count() })).ToArray();
+                  var result = new {
+                      modules = ArchitectureDefinition.s_modules.Select(m => m.Name).Order().ToArray(),
+                      testNames=legacy.Sum(entry => oldNames[entry.Value].Count()), types = legacy.Count, files = legacy.Values.Distinct().Count(),
+                      methods, byAssembly = legacy.Keys.GroupBy(x => x.Assembly.GetName().Name!).ToDictionary(g => g.Key,g => g.Count())
+                  };
+                  File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "domains.json"), JsonSerializer.Serialize(result));
+              }
+          }
+          CS
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+          dotnet test --project "$project" --no-build --no-restore --filter-method "*.DomainDiscovery_Should_MatchOriginal"
+      - name: Compare conventions and remove both original rules in the disposable API checkout
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,json,xml.etree.ElementTree as ET,collections
+          root=Path.cwd()
+          tmp=Path(os.environ["RUNNER_TEMP"])
+          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
+          types="DomainTypes_Should_HaveMatchingUnitTestFiles_When_DomainTypesAreDeclared"
+          methods="DomainUnitTests_Should_CoverEveryAccessibleMethod_When_DomainMethodsAreDeclared"
+          def check(label,rule,message=None,count=2):
+              folder=tmp/label
+              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-method","*."+rule]
+              p=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              if not list(folder.glob("*.trx")): raise AssertionError(p.stdout[-2600:])
+              trx=ET.parse(next(folder.glob("*.trx")))
+              rows=trx.findall(".//{*}UnitTestResult")
+              classes=[e.get("className") for e in trx.findall(".//{*}TestMethod")]
+              print(label,len(rows),classes,[r.get("outcome") for r in rows])
+              assert len(rows)==count and len(set(classes))==count,p.stdout[-2200:]
+              assert sum(c.endswith(".Generated.DomainChecks") for c in classes)==1
+              for row in rows:
+                  log="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                  if message:
+                      print(log[:350])
+                      assert message in log and row.get("outcome")=="Failed",log[:1500]
+                  else:
+                      assert row.get("outcome")=="Passed",p.stdout[-2200:]
+              assert p.returncode==(2 if message else 0),p.returncode
+              print("PROBE OK",label,count)
+          data=json.loads((tmp/"domains.json").read_text())
+          groups=data.pop("methods")
+          print("MATCHING DISCOVERY",data)
+          print("METHOD GROUPS",len(groups),"ACCESSIBLE METHODS",sum(g["count"] for g in groups))
+          check("original-files",types)
+          check("original-methods",methods)
+          overloads=[m for m in groups if m["count"]>1]
+          print("OVERLOADS",len(overloads),overloads[:4])
+          assert overloads
+          target=overloads[0]
+          path=root/target["file"]
+          saved=path.read_bytes()
+          moved=path.parent/"WrongNamespace"/path.name
+          moved.parent.mkdir()
+          assert not moved.exists()
+          try:
+              path.unlink()
+              check("missing-file",types,target["file"])
+              check("missing-methods-skipped",methods)
+              path.write_text("")
+              check("empty-file",types,target["file"])
+              check("empty-methods",methods,target["file"])
+              path.rename(moved)
+              moved.write_bytes(saved)
+              check("wrong-directory",types,target["file"])
+              check("moved-methods-skipped",methods)
+              local=[g for g in groups if g["file"]==target["file"]]
+              def testSource(delta):
+                  body=["class Uncompiled {"]
+                  for g in local:
+                      for i in range(g["count"]-(delta if g==target else 0)):
+                          body.append("[Xunit.TheoryAttribute,InlineData(1),InlineData(2)] void "+g["name"]+"_Should_Pass"+str(i)+"(int x) {}")
+                  path.write_text("\n".join(body+["}"]))
+              testSource(1)
+              check("overload-file-present",types)
+              check("overload-shortage",methods,f"expected {target['count']} test method(s) starting with '{target['name']}_Should_', found {target['count']-1}")
+              testSource(0)
+              check("uncompiled-overloads",methods)
+          finally:
+              path.write_bytes(saved)
+              moved.unlink(missing_ok=True)
+              moved.parent.rmdir()
+          for index,overload in enumerate(overloads[1:],start=2):
+              target=overload
+              path=root/target["file"]
+              saved=path.read_bytes()
+              local=[g for g in groups if g["file"]==target["file"]]
+              try:
+                  testSource(1)
+                  check(f"missing-overload-{index}",methods,f"expected {target['count']} test method(s) starting with '{target['name']}_Should_', found {target['count']-1}")
+                  testSource(0)
+                  check(f"uncompiled-overload-{index}",methods)
+              finally:
+                  path.write_bytes(saved)
+          (project.parent/"DiscoveryProbe.cs").unlink()
+          (project.parent/"Domain/DomainTypeUnitTestConventionTests.cs").unlink()
+          subprocess.run(["dotnet","clean",str(project),"-v:q"],check=True)
+          for repeat in range(2):
+              subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q"],check=True)
+              check(f"only-files-{repeat}",types,count=1)
+              check(f"only-methods-{repeat}",methods,count=1)
+          subprocess.run(["dotnet","test","--project",str(project),"--no-build","--no-restore","--filter-class","PANiXiDA.Core.ArchitectureTests.Generated.ArchitectureChecks"],check=True)
+          PY
