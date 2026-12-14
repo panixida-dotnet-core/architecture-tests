@@ -11,8 +11,9 @@ internal static class TestSources
 
     internal static HashSet<string> Files(string root)
     {
-        return Directory.EnumerateFiles(Path.Combine(root, UnitTestPath.TestsDirectory), SourcePattern, SearchOption.AllDirectories)
-            .Where(path => !path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        var tests = Path.Combine(root, UnitTestPath.TestsDirectory);
+        return Directory.EnumerateFiles(tests, SourcePattern, SearchOption.AllDirectories)
+            .Where(path => !Path.GetRelativePath(tests, path).Split(Path.DirectorySeparatorChar)
                 .Any(segment => segment.Equals(BuildOutput, StringComparison.OrdinalIgnoreCase)
                     || segment.Equals(IntermediateOutput, StringComparison.OrdinalIgnoreCase)))
             .ToHashSet(StringComparer.Ordinal);

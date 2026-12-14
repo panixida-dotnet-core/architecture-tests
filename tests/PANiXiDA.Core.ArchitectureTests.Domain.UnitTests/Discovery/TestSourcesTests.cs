@@ -26,13 +26,17 @@ public sealed class TestSourcesTests
         names.ShouldBe(["Create_Should_Work", "Load", "Save", "Delete"]);
     }
 
-    [Fact(DisplayName = "Physical C# sources exclude bin and obj path segments regardless of case")]
-    public void Files_WithBuildOutputs_IncludesOnlySourceFiles()
+    [Theory(DisplayName = "Only bin and obj directories inside the test tree exclude source files")]
+    [InlineData("repositories")]
+    [InlineData("bin")]
+    [InlineData("OBJ")]
+    public void Files_WithBuildOutputs_IgnoresCheckoutAncestors(string parent)
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var tests = root.CreateSubdirectory("tests");
+            var repository = root.CreateSubdirectory(Path.Combine(parent, "shop"));
+            var tests = repository.CreateSubdirectory("tests");
             foreach (var folder in new[] { "BiN", "OBJ", "Objects" })
             {
                 File.WriteAllText(Path.Combine(tests.CreateSubdirectory(folder).FullName, "Sample.cs"), "");
@@ -40,7 +44,7 @@ public sealed class TestSourcesTests
 
             File.WriteAllText(Path.Combine(tests.FullName, "Notes.cs.txt"), "");
 
-            var paths = TestSources.Files(root.FullName);
+            var paths = TestSources.Files(repository.FullName);
 
             paths.Single().ShouldBe(Path.Combine(tests.FullName, "Objects", "Sample.cs"));
         }
