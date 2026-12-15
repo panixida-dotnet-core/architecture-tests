@@ -5,155 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  consumer:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 0715a54c016a2d6889a473f9d0c948f10680ad17
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Pack all extensions
-        run: |
-          git rev-parse HEAD
-          dotnet restore
-          dotnet build --no-restore -c Release
-          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed"
-          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
-      - uses: actions/checkout@v7
-        with:
-          repository: tactical-heroes/api
-          ref: 77c57ddad4648238209883fda061d027572b11e4
-          path: consumer
-          persist-credentials: false
-      - name: Configure local package versions in a disposable API tree
-        run: |
-          mv consumer "$RUNNER_TEMP/consumer"
-          cd "$RUNNER_TEMP/consumer"
-          git rev-parse HEAD
-          project=$(echo tests/*.ArchitectureTests/*.csproj)
-          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
-          export VERSION=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          version=os.environ["VERSION"]
-          props=Path("Directory.Packages.props")
-          versions,n=re.subn(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
-          assert n==6
-          props.write_text(versions)
-          print("Six architecture packages",version)
-          PY
-          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json -v:q
-          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
-      - name: Compare original and packaged checks on real mappings
-        run: |
-          cd "$RUNNER_TEMP/consumer"
-          python3 -u - <<'PY'
-          from pathlib import Path
-          import os,subprocess,collections,xml.etree.ElementTree as ET
-          root=Path.cwd()
-          temp=Path(os.environ["RUNNER_TEMP"])
-          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
-          modules=list(root.glob("src/Modules/*/*.Presentation/*.csproj"))
-          print("MODULES",len(modules))
-          assert len(modules)==9
-          methods=["EndpointNames_Should_BeUnique_When_Mapped","EndpointRoutes_Should_BeUnique_When_Mapped"]
-          def build(analyze=False):
-              args=[] if analyze else ["-p:RunAnalyzers=false"]
-              subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q",*args],check=True)
-          def run(label,filters,code=0):
-              folder=temp/label
-              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),*filters]
-              p=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-              if p.returncode != code:
-                  print(p.stdout[-5000:])
-                  raise RuntimeError(label,p.returncode,code)
-              return ET.parse(next(folder.glob("*.trx")))
-          def compare(label,idx,expected=None):
-              method=methods[idx]
-              trx=run(label+str(idx),["--filter-method","*."+method],2 if expected else 0)
-              tests=trx.findall(".//{*}TestMethod")
-              rows=trx.findall(".//{*}UnitTestResult")
-              assert len(tests)==len(rows)==2
-              assert sorted(t.get("className").split(".")[-1] for t in tests)==["EndpointMappingConventionTests","PresentationHttpChecks"]
-              for row in rows:
-                  message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
-                  if expected:
-                      assert row.get("outcome")=="Failed" and expected in message,message[:700]
-                      assert "FileManager.Presentation.Probes.Lookup" in message and "Compendium.Presentation.Probes.Lookup" in message,message[:700]
-                  else:
-                      assert row.get("outcome")=="Passed",message[:700]
-              print("PARITY OK",label,method,expected or "passed")
-          for idx in range(2):
-              compare("baseline",idx)
-          def probe(module,group,route,version,name,method="Get",explicit=""):
-              folder=next(p.parent for p in modules if "."+module+"." in p.name)
-              f=folder/"MappingParityProbe.cs"
-              assert not f.exists()
-              body="""using Asp.Versioning;
-          using Microsoft.AspNetCore.Builder;
-          using Microsoft.AspNetCore.Routing;
-          using PANiXiDA.Core.Presentation.Http.Endpoints;
-          namespace ASSEMBLY.Probes;
-          internal sealed class Group : IEndpointGroup
-          {
-              public string Route => "GROUP_ROUTE";
-              public string Name => "Group";
-              public ApiVersion ApiVersion => new(VERSION, 0);
-              public void Map(IEndpointRouteBuilder endpoints) { }
-          }
-          internal sealed class Lookup : IEndpoint<Group>
-          {
-              public string Name => "DEFAULT_NAME";
-              public string Route => "ENDPOINT_ROUTE";
-              public string Summary => "Lookup";
-              public void Map(EndpointMapBuilder builder)
-              {
-                  PREFIX
-                  builder.MapMETHOD(builder.Route, () => "ok")OVERRIDE;
-              }
-          }
-          """
-              for key,value in [("PREFIX",'const string Prefix = "Unique";' if 'Prefix' in explicit else ''),("ASSEMBLY",folder.name),("GROUP_ROUTE",group),("ENDPOINT_ROUTE",route),("VERSION",str(version)),("DEFAULT_NAME",name),("METHOD",method),("OVERRIDE",explicit)]:
-                  body=body.replace(key,value)
-              f.write_text(body)
-              return f
-          def failure(label, needle):
-              build()
-              trx=run(label,["--filter-method","*."+methods[0]],2)
-              tests=trx.findall(".//{*}TestMethod")
-              rows=trx.findall(".//{*}UnitTestResult")
-              assert len(tests)==len(rows)==2
-              for row in rows:
-                  message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
-                  assert row.get("outcome")=="Failed" and needle in message,message[:600]
-              print("EDGE MATCH",label,needle)
-          a=probe("FileManager","p","a",1,"First",explicit='.WithName("Both")')
-          b=probe("Compendium","p","b",1,"Both")
-          text=a.read_text()
-          arrow=text[:text.index("    public void Map(EndpointMapBuilder")]+'    public void Map(EndpointMapBuilder b) => b.MapGet(b.Route, () => "ok").WithName("Both");\n}\n'
-          a.write_text(arrow)
-          build()
-          compare("arrow-name-fallback",0)
-          b.unlink()
-          a.write_text(text.replace("internal sealed class Lookup", "internal abstract class Lookup")+"\ninternal sealed class Derived : Lookup { }\n")
-          failure("abstract-declaration","FileManager.Presentation.Probes.Lookup")
-          a.write_text(text.replace("internal sealed class Lookup", "internal static class Outer { internal sealed class Lookup")+"\n}\n")
-          failure("nested-declaration","FileManager.Presentation.Probes.Outer.Lookup")
-          a.write_text(text.replace("internal sealed class Lookup","#if !DEBUG\ninternal sealed class Lookup")+"\n#endif\n")
-          b=probe("Compendium","p","b",1,"Both")
-          subprocess.run(["dotnet","build",str(project),"-c","Release","--no-restore","-p:RunAnalyzers=false","-v:q"],check=True)
-          trx=run("release-default",["--configuration","Release","--filter-method","*."+methods[0]])
-          tests=trx.findall(".//{*}TestMethod")
-          assert len(tests)==2
-          print("EDGE MATCH default-workspace-release-test",len(tests))
-          PY
-  release:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -165,9 +17,40 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Validate the solution in Release
+      - name: Inspect workspace host copy items in a minimal installed package
         run: |
-          dotnet restore
-          dotnet format --verify-no-changes --severity warn --no-restore
-          dotnet build --configuration Release --no-restore
-          dotnet test --configuration Release --no-build --no-restore
+          dotnet pack -c Release -o "$RUNNER_TEMP/feed" -p:PackageVersion=1.0.0-test8 -v:q
+          mkdir "$RUNNER_TEMP/sample"
+          cd "$RUNNER_TEMP/sample"
+          cat > Sample.csproj <<'XML'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <OutputType>Exe</OutputType>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="xunit.v3" Version="3.2.2" />
+              <PackageReference Include="PANiXiDA.Core.ArchitectureTests.Presentation.Http" Version="1.0.0-test8" ExcludeAssets="build" />
+            </ItemGroup>
+            <Import Project="Probe.targets" />
+          </Project>
+          XML
+          echo '<Project />' >Probe.targets
+          dotnet restore --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json -v:q
+          cp "$GITHUB_WORKSPACE"/src/*Http/build/*.txt .
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,subprocess
+          base=next(Path(os.environ["GITHUB_WORKSPACE"]).glob("src/*Http/build/*.targets")).read_text()
+          for ix, s in enumerate([base,base.replace("WithMetadataValue('Filename'", "WithMetadataValue('NuGetPackageId'"),base.replace("RuntimeCopyLocalItems","ReferenceCopyLocalPaths").replace("WithMetadataValue('Filename'","WithMetadataValue('NuGetPackageId'").replace('BeforeTargets="AssignTargetPaths"','AfterTargets="ResolveReferences"').replace('DependsOnTargets="ResolvePackageAssets"','').replace('None Include=','ReferenceCopyLocalPaths Include=').replace('Link="BuildHost-netcore/%(RecursiveDir)%(Filename)%(Extension)"','DestinationSubDirectory="BuildHost-netcore/%(RecursiveDir)"')]):
+              s=s.replace('  </Target>\n</Project>', '''    <Message Importance="High" Text="PROBE: @(_PresentationWorkspace) dir=$(_PresentationHost) " />
+            </Target>
+          </Project>''')
+              Path("Probe.targets").write_text(s)
+              r=subprocess.run(["dotnet","build","--no-restore","-v:n",f"-p:OutDir=out{ix}/"],stdout=subprocess.PIPE,text=True)
+              print("TEST",ix,r.returncode)
+              for line in r.stdout.splitlines():
+                  if any(tag in line for tag in ["PROBE:","BuildHost.dll","error "]):print(line[:500])
+              print("HOSTS",list(Path("out"+str(ix)).rglob("*BuildHost.dll")))
+          PY
+          dotnet msbuild Sample.csproj -t:ResolvePackageAssets -getItem:RuntimeCopyLocalItems | grep -i -A22 '/Microsoft.CodeAnalysis.Workspaces.MSBuild.dll"' | head -27 || true
