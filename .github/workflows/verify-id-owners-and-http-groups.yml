@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 464e420b13c9d9e31519b095a4f55e46ae48da2f
+          ref: 0b8e1fb546faedf58715d1a52ddbc87e8f1eed75
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
@@ -209,36 +209,43 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/consumer"
           dotnet test --project tests/*.ArchitectureTests/*.csproj --no-build --no-restore --results-directory "$RUNNER_TEMP/all" --report-trx
-  tests:
+      - name: Verify the combined project after removing the earlier ten local duplicates as well
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,xml.etree.ElementTree as ET,collections
+          temp=Path(os.environ["RUNNER_TEMP"])
+          project=next(Path("tests").glob("*.ArchitectureTests/*.csproj"))
+          methods=["ExternalStronglyTypedIds_Should_HaveAnOwnerInAnotherModule_When_Declared","AggregateRoots_Should_HaveEndpointGroups_When_Declared","Endpoints_Should_HaveMatchingFunctionalTestFiles_When_Declared"]
+          def counts(folder):
+              trx=ET.parse(next(folder.glob("*.trx")))
+              names=collections.Counter(t.get("name") for t in trx.findall(".//{*}TestMethod"))
+              print("FULL",folder.name,sum(names.values()),[names[m] for m in methods])
+              return [names[m] for m in methods]
+          assert counts(temp/"all")[:2]==[1,1]
+          earlier=["Application/ApplicationHandlerConventionTests.cs","Infrastructure/AggregatePersistenceConventionTests.cs","Infrastructure/ApplicationInterfaceIntegrationTestConventionTests.cs","Infrastructure/DependencyInjectionConventionTests.cs","Presentation/EndpointFunctionalTestConventionTests.cs"]
+          for path in earlier:
+              (project.parent/path).unlink(missing_ok=True)
+          subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q"],check=True)
+          subprocess.run(["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(temp/"combined")],check=True)
+          assert counts(temp/"combined")==[1,1,1]
+          PY
+  release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 464e420b13c9d9e31519b095a4f55e46ae48da2f
+          ref: 0b8e1fb546faedf58715d1a52ddbc87e8f1eed75
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Verify extensions
+      - name: Validate the solution in Release
         run: |
           dotnet restore
-          dotnet build --no-restore
-          for p in tests/*ArchitectureTests.{Domain,Presentation.Http}.*Tests/*.csproj; do
-            dotnet test --project "$p" --no-restore --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
-          done
-          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
-          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests.Domain;+PANiXiDA.Core.ArchitectureTests.Presentation.Http" -reporttypes:"TextSummary;Cobertura"
-          cat coverage/Summary.txt
-          python3 - <<'PY'
-          from xml.etree import ElementTree as ET
-          for c in ET.parse("coverage/Cobertura.xml").iter("class"):
-              for x in c.findall("./lines/line"):
-                  if x.get("hits")=="0" or not x.get("condition-coverage","100%").startswith("100%"):
-                      print("GAP",c.get("filename"),x.attrib)
-          PY
           dotnet format --verify-no-changes --severity warn --no-restore
-      - name: Verify package installation
-        if: always()
-        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
+          dotnet build --configuration Release --no-restore
+          dotnet test --configuration Release --no-build --no-restore
