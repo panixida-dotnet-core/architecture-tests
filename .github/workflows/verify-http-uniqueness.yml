@@ -5,13 +5,172 @@ on:
 permissions:
   contents: read
 jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 0715a54c016a2d6889a473f9d0c948f10680ad17
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack all extensions
+        run: |
+          git rev-parse HEAD
+          dotnet restore
+          dotnet build --no-restore -c Release
+          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed"
+          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: 77c57ddad4648238209883fda061d027572b11e4
+          path: consumer
+          persist-credentials: false
+      - name: Configure local package versions in a disposable API tree
+        run: |
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          project=$(echo tests/*.ArchitectureTests/*.csproj)
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
+          export VERSION=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version=os.environ["VERSION"]
+          props=Path("Directory.Packages.props")
+          versions,n=re.subn(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
+          assert n==6
+          props.write_text(versions)
+          print("Six architecture packages",version)
+          PY
+          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json -v:q
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+      - name: Compare original and packaged checks on real mappings
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,collections,xml.etree.ElementTree as ET
+          root=Path.cwd()
+          temp=Path(os.environ["RUNNER_TEMP"])
+          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
+          modules=list(root.glob("src/Modules/*/*.Presentation/*.csproj"))
+          print("MODULES",len(modules))
+          assert len(modules)==9
+          methods=["EndpointNames_Should_BeUnique_When_Mapped","EndpointRoutes_Should_BeUnique_When_Mapped"]
+          def build(analyze=False):
+              args=[] if analyze else ["-p:RunAnalyzers=false"]
+              subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q",*args],check=True)
+          def run(label,filters,code=0):
+              folder=temp/label
+              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),*filters]
+              p=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              if p.returncode != code:
+                  print(p.stdout[-5000:])
+                  raise RuntimeError(label,p.returncode,code)
+              return ET.parse(next(folder.glob("*.trx")))
+          def compare(label,idx,expected=None):
+              method=methods[idx]
+              trx=run(label+str(idx),["--filter-method","*."+method],2 if expected else 0)
+              tests=trx.findall(".//{*}TestMethod")
+              rows=trx.findall(".//{*}UnitTestResult")
+              assert len(tests)==len(rows)==2
+              assert sorted(t.get("className").split(".")[-1] for t in tests)==["EndpointMappingConventionTests","PresentationHttpChecks"]
+              for row in rows:
+                  message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                  if expected:
+                      assert row.get("outcome")=="Failed" and expected in message,message[:700]
+                      assert "FileManager.Presentation.Probes.Lookup" in message and "Compendium.Presentation.Probes.Lookup" in message,message[:700]
+                  else:
+                      assert row.get("outcome")=="Passed",message[:700]
+              print("PARITY OK",label,method,expected or "passed")
+          for idx in range(2):
+              compare("baseline",idx)
+          def probe(module,group,route,version,name,method="Get",explicit=""):
+              folder=next(p.parent for p in modules if "."+module+"." in p.name)
+              f=folder/"MappingParityProbe.cs"
+              assert not f.exists()
+              body="""using Asp.Versioning;
+          using Microsoft.AspNetCore.Builder;
+          using Microsoft.AspNetCore.Routing;
+          using PANiXiDA.Core.Presentation.Http.Endpoints;
+          namespace ASSEMBLY.Probes;
+          internal sealed class Group : IEndpointGroup
+          {
+              public string Route => "GROUP_ROUTE";
+              public string Name => "Group";
+              public ApiVersion ApiVersion => new(VERSION, 0);
+              public void Map(IEndpointRouteBuilder endpoints) { }
+          }
+          internal sealed class Lookup : IEndpoint<Group>
+          {
+              public string Name => "DEFAULT_NAME";
+              public string Route => "ENDPOINT_ROUTE";
+              public string Summary => "Lookup";
+              public void Map(EndpointMapBuilder builder)
+              {
+                  PREFIX
+                  builder.MapMETHOD(builder.Route, () => "ok")OVERRIDE;
+              }
+          }
+          """
+              for key,value in [("PREFIX",'const string Prefix = "Unique";' if 'Prefix' in explicit else ''),("ASSEMBLY",folder.name),("GROUP_ROUTE",group),("ENDPOINT_ROUTE",route),("VERSION",str(version)),("DEFAULT_NAME",name),("METHOD",method),("OVERRIDE",explicit)]:
+                  body=body.replace(key,value)
+              f.write_text(body)
+              return f
+          def pair(label,second,expectedName=None,expectedRoute=None):
+              a=probe("FileManager","/probe//items/","//detail/",1,"BaseA",explicit='.WithName(Prefix + "Lookup")')
+              b=probe("Compendium",*second)
+              try:
+                  build()
+                  compare(label,0,expectedName)
+                  compare(label,1,expectedRoute)
+              finally:
+                  a.unlink()
+                  b.unlink()
+          pair("different-urls-same-name",["/other/","/detail",2,"UniqueLookup"],"Endpoint name 'UniqueLookup'")
+          pair("same-triple",["PROBE","ITEMS/Detail",1,"BaseA","Get",'.WithName("uniquelookup")'],None,"|GET|/PROBE/ITEMS/Detail")
+          pair("other-version",["probe","items/detail",2,"Other"])
+          pair("other-method",["probe","items/detail",1,"Other","Post"])
+          local=project.parent/"Presentation"/"EndpointMappingConventionTests.cs"
+          s=local.read_text()
+          a=s.index('    [Fact(DisplayName = "Endpoint names should be unique')
+          b=s.index('\n}',a)
+          assert s[a:b].count("[Fact(")==2
+          local.write_text(s[:a].rstrip()+s[b:])
+          assert local.read_text().count("[Fact(")==2
+          subprocess.run(["dotnet","clean",str(project),"-v:q"],check=True)
+          for repeat in range(2):
+              build(True)
+              trx=run("generated"+str(repeat),["--filter-class","PANiXiDA.Core.ArchitectureTests.Generated.*"])
+              tests=trx.findall(".//{*}TestMethod")
+              names=collections.Counter(t.get("name") for t in tests)
+              counts=collections.Counter(t.get("className").split(".")[-1] for t in tests)
+              print("GENERATED",repeat,len(tests),counts)
+              assert len(names)==len(tests)==32 and counts["PresentationHttpChecks"]==3
+              assert all(names[m]==1 for m in methods)
+          trx=run("full",[])
+          tests=trx.findall(".//{*}TestMethod")
+          for method in methods+["EndpointMappings_Should_DeclareAuthorizationIntent_When_Mapped","EndpointMappings_Should_NotRepeatGroupAuthorization_When_AuthorizationMatches"]:
+              classes=[t.get("className").split(".")[-1] for t in tests if t.get("name")==method]
+              print("RESULT",method,classes)
+              assert classes==(["PresentationHttpChecks"] if method in methods else ["EndpointMappingConventionTests"])
+          print("FULL",len(tests),len(trx.findall(".//{*}UnitTestResult")))
+          assert len(tests)==54
+          subprocess.run(["git","diff","--stat"],check=True)
+          PY
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 1f27054a5a7c50c63fe388cb57a5ad82b10ea8e2
+          ref: 0715a54c016a2d6889a473f9d0c948f10680ad17
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
@@ -20,14 +179,6 @@ jobs:
       - name: Verify extensions
         run: |
           dotnet restore
-          pkg="$HOME/.nuget/packages/microsoft.codeanalysis.workspaces.msbuild/5.9.0"
-          find "$pkg" -maxdepth 4 -type d | head -80
-          find "$pkg" -name '*.targets' -o -name '*.props' -o -name '*BuildHost.dll'
-          find "$pkg" -name '*.targets' -exec cat {} \;
-          p=tests/PANiXiDA.Core.ArchitectureTests.Presentation.Http.UnitTests
-          dotnet msbuild "$p" -t:ResolveReferences -getItem:ReferenceCopyLocalPaths | grep -i -A25 '/Microsoft.CodeAnalysis.Workspaces.MSBuild.dll"' | head -40 || true
-          sed -i 's/Path.GetFullPath("src")/Path.Combine(Path.GetTempPath(), "src")/' "$p/Discovery/MappingInventoryTests.cs"
-          sed -i 's/namespace MODULE.Presentation$/namespace MODULE.Presentation.Features/' tests/*Http.IntegrationTests/Discovery/MappingInventoryTests.cs
           dotnet build --no-restore -v:q
           for p in tests/*ArchitectureTests.Presentation.Http.*Tests/*.csproj; do
             dotnet test --project "$p" --no-restore --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
@@ -43,3 +194,6 @@ jobs:
                       print("GAP",c.get("filename"),x.attrib)
           PY
           dotnet format --verify-no-changes --severity warn --no-restore
+      - name: Verify package installation
+        if: always()
+        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
