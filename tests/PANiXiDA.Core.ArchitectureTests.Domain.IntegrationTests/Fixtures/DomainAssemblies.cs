@@ -50,7 +50,7 @@ internal static class DomainAssemblies
         }
         """;
 
-    private static readonly MetadataReference CoreReference = LoadCore();
+    private static readonly PortableExecutableReference CoreReference = LoadCore();
 
     internal static Assembly Domain { get; } = CompileDomain(Module, DomainSource);
 
@@ -61,7 +61,7 @@ internal static class DomainAssemblies
         return Load(Compile(module + ".Domain", source, CoreReference));
     }
 
-    private static MetadataReference LoadCore()
+    private static PortableExecutableReference LoadCore()
     {
         var core = Compile(CoreName, CoreSource);
         Load(core);

@@ -6,9 +6,9 @@ namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.IntegrationTests.Fix
 
 internal sealed class HttpRepository : IDisposable
 {
-    private static readonly MetadataReference Domain = Compile("PANiXiDA.Core.Domain",
+    private static readonly PortableExecutableReference Domain = Compile("PANiXiDA.Core.Domain",
         "namespace PANiXiDA.Core.Domain.AggregateRoots; public interface IAggregateRoot { }");
-    private static readonly MetadataReference Http = Compile("PANiXiDA.Core.Presentation.Http",
+    private static readonly PortableExecutableReference Http = Compile("PANiXiDA.Core.Presentation.Http",
         "namespace PANiXiDA.Core.Presentation.Http.Endpoints; public interface IEndpointGroup { }");
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
 
@@ -39,7 +39,7 @@ internal sealed class HttpRepository : IDisposable
 
     public void Dispose() => _root.Delete(true);
 
-    private static MetadataReference Compile(string name, string source, params MetadataReference[] references)
+    private static PortableExecutableReference Compile(string name, string source, params MetadataReference[] references)
     {
         var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), .. references],
