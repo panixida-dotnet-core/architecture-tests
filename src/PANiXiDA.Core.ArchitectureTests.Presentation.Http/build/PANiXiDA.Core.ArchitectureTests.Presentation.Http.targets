@@ -32,8 +32,9 @@
       <_PresentationHost>@(_PresentationWorkspace->'%(RootDir)%(Directory)../../contentFiles/any/any/BuildHost-netcore/')</_PresentationHost>
     </PropertyGroup>
     <ItemGroup Condition="'$(_PresentationHost)' != ''">
-      <None Include="$(_PresentationHost)**/*" Link="BuildHost-netcore/%(RecursiveDir)%(Filename)%(Extension)"
-            CopyToOutputDirectory="PreserveNewest" Visible="false" />
+      <_HttpHostFile Include="$(_PresentationHost)**/*" />
+      <None Include="@(_HttpHostFile)" CopyToOutputDirectory="PreserveNewest" Visible="false" Pack="false"
+            Link="BuildHost-netcore/%(_HttpHostFile.RecursiveDir)%(_HttpHostFile.Filename)%(_HttpHostFile.Extension)" />
     </ItemGroup>
   </Target>
 </Project>
