@@ -28,8 +28,10 @@ public sealed class MappingUniquenessTests
     [Fact(DisplayName = "A shared path allows distinct versions or methods and ignores mappings without known methods")]
     public void Routes_WithDifferentKeys_Passes()
     {
-        MappingUniqueness.Routes([First, First with { Version = "2.0" }, First with { Methods = ["POST"] },
-            First with { Methods = [] }]);
+        EndpointMapping[] mappings = [First, First with { Version = "2.0" }, First with { Methods = ["POST"] },
+            First with { Methods = [] }];
+
+        Should.NotThrow(() => MappingUniqueness.Routes(mappings));
     }
 
     [Fact(DisplayName = "An overlapping method and full path conflict regardless of case or endpoint name")]

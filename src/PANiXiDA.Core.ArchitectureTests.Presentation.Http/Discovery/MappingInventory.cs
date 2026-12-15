@@ -8,6 +8,7 @@ internal static class MappingInventory
 {
     private const string SolutionPattern = "*.slnx";
     private const string PresentationSuffix = "." + nameof(Layer.Presentation);
+    private static readonly char[] PathSeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
     private static readonly string[] ExcludedDirectories = ["bin", "obj", "Generated", "Migrations"];
 
     internal static async Task<EndpointMapping[]> DiscoverAsync(string source, PresentationModule[] modules)
@@ -44,7 +45,7 @@ internal static class MappingInventory
             .OrderBy(project => project.FilePath, StringComparer.Ordinal)
             .SelectMany(project => project.Documents
                 .Where(document => IsSource(document.FilePath, prefix)
-                    && !document.FilePath!.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    && !document.FilePath!.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries)
                         .Any(part => ExcludedDirectories.Contains(part, StringComparer.OrdinalIgnoreCase)))
                 .OrderBy(document => document.FilePath, StringComparer.Ordinal));
     }
