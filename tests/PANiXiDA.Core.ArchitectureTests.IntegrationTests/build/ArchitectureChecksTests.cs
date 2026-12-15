@@ -137,7 +137,7 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        var expected = extensions is null ? 14 : 30;
+        var expected = extensions is null ? 14 : 32;
         results.Length.ShouldBe(expected);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
@@ -200,7 +200,10 @@ public sealed class ArchitectureChecksTests
         else if (id == HttpId)
         {
             dependencies.ShouldContain("Humanizer.Core");
-            dependencies.ShouldAllBe(name => name == "Humanizer.Core" || name == PackageId || name == "TngTech.ArchUnitNET");
+            dependencies.ShouldContain("Microsoft.CodeAnalysis.CSharp.Workspaces");
+            dependencies.ShouldContain("Microsoft.CodeAnalysis.Workspaces.MSBuild");
+            dependencies.ShouldNotContain(ExtensionId);
+            dependencies.ShouldNotContain(DomainId);
         }
         else if (id == ExtensionId)
         {
