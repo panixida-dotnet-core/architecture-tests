@@ -9,8 +9,16 @@ namespace PANiXiDA.Core.ArchitectureTests.Generated;
 
 public sealed class DomainChecks
 {
-    private static readonly Lazy<DomainSuite> Suite = new(() => DomainSuite.Discover(
+    private static readonly Lazy<DomainModules> Modules = new(() => DomainModules.Discover(
         Setting("DomainTestsDirectory"), Setting("DomainTestsRoot"), Setting("DomainTestsProfile")));
+
+    private static readonly Lazy<DomainSuite> Suite = new(() => Modules.Value.ReadTests());
+
+    [Fact(DisplayName = "External strongly typed ids should have an owner in another module when declared")]
+    public void ExternalStronglyTypedIds_Should_HaveAnOwnerInAnotherModule_When_Declared()
+    {
+        Modules.Value.ValidateIdentifierOwners();
+    }
 
     [Fact(DisplayName = "Domain types should have matching unit test files when domain types are declared")]
     public void DomainTypes_Should_HaveMatchingUnitTestFiles_When_DomainTypesAreDeclared()

@@ -9,6 +9,7 @@ public sealed class ArchitectureChecksTests
     private const string PackageId = "PANiXiDA.Core.ArchitectureTests";
     private const string ExtensionId = PackageId + ".EntityFrameworkCore";
     private const string DomainId = PackageId + ".Domain";
+    private const string HttpId = PackageId + ".Presentation.Http";
     private const string ConventionsId = PackageId + ".TestConventions";
     private const string RegistrationId = PackageId + ".DependencyInjection";
     private const string Solution = PackageId + ".slnx";
@@ -39,7 +40,7 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "All five packages run once in a test project referencing production layers")]
+    [Fact(DisplayName = "All six packages run once in a test project referencing production layers")]
     public async Task PackageReference_WithRuntimeExtensions_RunsAllChecks()
     {
         using var repository = new SampleRepository("Store");
@@ -58,7 +59,7 @@ public sealed class ArchitectureChecksTests
             }
             """);
         var references = new XElement("ProjectReference", new XAttribute("Include", "../../src/**/*.csproj"));
-        var extensions = new[] { ExtensionId, DomainId, ConventionsId, RegistrationId }.Select(id => new XElement("PackageReference",
+        var extensions = new[] { ExtensionId, DomainId, ConventionsId, RegistrationId, HttpId }.Select(id => new XElement("PackageReference",
             new XAttribute("Include", id), new XAttribute("VersionOverride", version), new XAttribute("PrivateAssets", "all")));
 
         await CheckConsumerAsync(repository, feed, version, references, string.Join(Environment.NewLine, extensions));
@@ -136,7 +137,7 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        var expected = extensions is null ? 14 : 28;
+        var expected = extensions is null ? 14 : 30;
         results.Length.ShouldBe(expected);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
@@ -162,13 +163,14 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(FindRoot(), "pack", Solution,
             "--configuration", "Release", "--output", feed, $"-p:PackageVersion={version}");
         var packages = Directory.GetFiles(feed, "*.nupkg");
-        packages.Length.ShouldBe(5);
+        packages.Length.ShouldBe(6);
         var core = packages.Single(path => char.IsDigit(Path.GetFileName(path)[PackageId.Length + 1]));
         var coreVersion = InspectPackage(core);
         InspectExtension(Package(ExtensionId), coreVersion, ExtensionId, "EntityFrameworkChecks");
         InspectExtension(Package(DomainId), coreVersion, DomainId, "DomainChecks");
         InspectExtension(Package(ConventionsId), coreVersion, ConventionsId, "TestConventionsChecks");
         InspectExtension(Package(RegistrationId), coreVersion, RegistrationId, "DependencyInjectionChecks");
+        InspectExtension(Package(HttpId), coreVersion, HttpId, "PresentationHttpChecks");
         return coreVersion;
 
         string Package(string id) => Path.Combine(feed, $"{id}.{coreVersion}.nupkg");
@@ -194,6 +196,11 @@ public sealed class ArchitectureChecksTests
         {
             dependencies.ShouldContain(roslyn);
             dependencies.ShouldAllBe(name => name == roslyn || name == PackageId || name == "TngTech.ArchUnitNET");
+        }
+        else if (id == HttpId)
+        {
+            dependencies.ShouldContain("Humanizer.Core");
+            dependencies.ShouldAllBe(name => name == "Humanizer.Core" || name == PackageId || name == "TngTech.ArchUnitNET");
         }
         else if (id == ExtensionId)
         {

@@ -18,5 +18,7 @@ public sealed class DomainTypesTests
     public void IsDomainType_WithForeignMarkers_RejectsLookalikes()
     {
         DomainAssemblies.Foreign.GetTypes().Where(DomainTypes.IsDomainType).ShouldBeEmpty();
+        DomainAssemblies.Foreign.GetTypes().Where(DomainTypes.IsIdentifier).ShouldBeEmpty();
+        DomainAssemblies.Foreign.GetTypes().Select(DomainTypes.OwnedIdentifier).OfType<Type>().ShouldBeEmpty();
     }
 }

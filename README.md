@@ -1,11 +1,12 @@
 # PANiXiDA.Core.ArchitectureTests
 
-Run reusable architecture checks alongside your application tests with `dotnet test`. Five NuGet packages target .NET 10 and xUnit v3.
+Run reusable architecture checks alongside your application tests with `dotnet test`. Six NuGet packages target .NET 10 and xUnit v3.
 
 | Package | Scope |
 | --- | --- |
 | `PANiXiDA.Core.ArchitectureTests` | 14 checks for module structure and dependencies. No EF Core or database provider dependency. |
-| `PANiXiDA.Core.ArchitectureTests.Domain` | Two additional checks for unit test source files that mirror domain types and methods. |
+| `PANiXiDA.Core.ArchitectureTests.Domain` | Three checks for identifier ownership and unit test files that mirror domain types and methods. |
+| `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | One check for aggregate endpoint groups in HTTP applications. |
 | `PANiXiDA.Core.ArchitectureTests.TestConventions` | Six source checks for unit, integration and functional tests in application modules. |
 | `PANiXiDA.Core.ArchitectureTests.DependencyInjection` | One runtime check for module registrations without any EF Core dependency. |
 | `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Five runtime checks for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
@@ -56,11 +57,23 @@ For a test project that already references the production modules, add the exten
 <PackageReference Include="PANiXiDA.Core.ArchitectureTests.Domain" PrivateAssets="all" />
 ```
 
-The extension discovers complete modules using the selected profile and resolves Core.Domain markers from the application's runtime assemblies. It brings in Roslyn for source parsing and has no dependency on EF Core or a specific Core.Domain package version. Keep the existing references that supply the Domain assemblies and their runtime dependencies.
+The extension resolves Core.Domain markers from the application's runtime assemblies. It brings in Roslyn for source parsing and has no dependency on EF Core or a specific Core.Domain package version. Keep the existing references that supply the Domain assemblies and their runtime dependencies.
 
-A type named `Shop.Sales.Domain.Orders.Order` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Domain/Orders/OrderTests.cs`. The extension reads physical C# sources, including uncompiled files, and skips `bin` and `obj`. Both checks require at least one concrete domain type across the discovered modules.
+The ownership check scans every production Domain assembly, including those in incomplete modules. A concrete entity derived from `Entity<TId>` owns that exact identifier type. Otherwise `CustomerId` needs an entity named `Customer` in another Domain assembly. The check accepts modules without identifiers.
+
+The two source checks use complete modules from the selected profile. A type named `Shop.Sales.Domain.Orders.Order` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Domain/Orders/OrderTests.cs`. The extension reads physical C# sources, including uncompiled files, and skips `bin` and `obj`. Both checks require at least one concrete domain type across the discovered modules.
 
 A missing file fails the file check. In existing files, each Fact or Theory method counts once. Two overloads of `Pay` require at least two test method names starting with `Pay_Should_` in the matching file. These counts do not establish whether the tests execute each overload.
+
+### HTTP presentation
+
+For applications that expose aggregate roots through HTTP endpoint groups, add the optional package directly to the same xUnit v3 project.
+
+```xml
+<PackageReference Include="PANiXiDA.Core.ArchitectureTests.Presentation.Http" PrivateAssets="all" />
+```
+
+The extension loads the application's Domain and Presentation assemblies for complete modules and requires at least one concrete aggregate across them. For `Shop.Sales.Domain.Orders.Order`, it expects exactly one concrete `IEndpointGroup` with the full name `Shop.Sales.Presentation.Features.Orders.OrdersEndpoints`. It pluralizes singular aggregate names with Humanizer and reads compiled type names independently of source paths. Applications without this HTTP convention can omit the package. Functional test file checks remain in `.TestConventions`.
 
 ### Test conventions
 
@@ -88,7 +101,7 @@ The generated `DependencyInjectionChecks` class accepts a partial `Configure(Dep
 
 ### Entity Framework Core
 
-For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below generate 19 tests. Add the other three extensions to run all 28.
+For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below generate 19 tests. Add the other four extensions to run all 30.
 
 ```xml
 <ItemGroup>
@@ -229,11 +242,11 @@ dotnet test --configuration Release
 dotnet pack --configuration Release --no-restore --output ./out
 ```
 
-Nerdbank.GitVersioning tracks all five libraries through `version.json`. A solution pack produces five NuGet packages with the same version. Each contains its library, build target, xUnit template, README and icon. Use `./out` as a local source and install the version recorded in the generated packages.
+Nerdbank.GitVersioning tracks all six libraries through `version.json`. A solution pack produces six NuGet packages with the same version. Each contains its library, build target, xUnit template, README and icon. Use `./out` as a local source and install the version recorded in the generated packages.
 
 ### Continuous integration
 
-Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;+PANiXiDA.Core.ArchitectureTests.Domain;+PANiXiDA.Core.ArchitectureTests.TestConventions;+PANiXiDA.Core.ArchitectureTests.DependencyInjection` to include all five libraries in the coverage report.
+Every pull request and push to `main` runs formatting, tests, and SonarQube analysis. The shared workflow discovers test projects under `tests/`. Set the repository variable `COVERAGE_ASSEMBLY_FILTERS` to `+PANiXiDA.Core.ArchitectureTests;+PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;+PANiXiDA.Core.ArchitectureTests.Domain;+PANiXiDA.Core.ArchitectureTests.TestConventions;+PANiXiDA.Core.ArchitectureTests.DependencyInjection;+PANiXiDA.Core.ArchitectureTests.Presentation.Http` to include all six libraries in the coverage report.
 
 Publishing from `main` requires successful formatting, tests and the SonarQube Quality Gate. The shared workflow packs the solution and pushes `./out/*.nupkg`. The publishing key must cover all package IDs. A partial release can leave one ID published. To recover, verify that any existing package is from the same release, then push only the missing artifacts or retry with the original artifacts and `dotnet nuget push "./out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate` using configured credentials. A plain rerun of the shared publish job can fail with HTTP 409. Never reuse a published version for changed content.
 
@@ -244,6 +257,7 @@ Publishing from `main` requires successful formatting, tests and the SonarQube Q
 ├── src/
 │   ├── PANiXiDA.Core.ArchitectureTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.Domain/
+│   ├── PANiXiDA.Core.ArchitectureTests.Presentation.Http/
 │   ├── PANiXiDA.Core.ArchitectureTests.TestConventions/
 │   ├── PANiXiDA.Core.ArchitectureTests.DependencyInjection/
 │   └── PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore/
@@ -252,6 +266,8 @@ Publishing from `main` requires successful formatting, tests and the SonarQube Q
 │   ├── PANiXiDA.Core.ArchitectureTests.IntegrationTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.Domain.UnitTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.Domain.IntegrationTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.Presentation.Http.UnitTests/
+│   ├── PANiXiDA.Core.ArchitectureTests.Presentation.Http.IntegrationTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.TestConventions.UnitTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.TestConventions.IntegrationTests/
 │   ├── PANiXiDA.Core.ArchitectureTests.DependencyInjection.UnitTests/

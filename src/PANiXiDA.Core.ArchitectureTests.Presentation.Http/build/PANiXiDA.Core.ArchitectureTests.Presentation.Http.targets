@@ -1,0 +1,21 @@
+<Project>
+  <Target Name="PANiXiDAPresentationHttpChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_PresentationHttpChecksFile>$(IntermediateOutputPath)PANiXiDA.PresentationHttpChecks.g.cs</_PresentationHttpChecksFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="PresentationHttpTestsDirectory" Value="$(MSBuildProjectDirectory)" />
+      <AssemblyMetadata Include="PresentationHttpTestsRoot" Value="$(ArchitectureTestsRoot)" />
+      <AssemblyMetadata Include="PresentationHttpTestsProfile" Value="$(ArchitectureTestsProfile)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)PresentationHttpChecks.cs.txt"
+          DestinationFiles="$(_PresentationHttpChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_PresentationHttpChecksFile)" />
+      <FileWrites Include="$(_PresentationHttpChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

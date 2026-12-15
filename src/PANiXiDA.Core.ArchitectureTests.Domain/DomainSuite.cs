@@ -1,7 +1,4 @@
-using PANiXiDA.Core.ArchitectureTests.Discovery;
-using PANiXiDA.Core.ArchitectureTests.Domain.Discovery;
 using PANiXiDA.Core.ArchitectureTests.Domain.Validation;
-using PANiXiDA.Core.ArchitectureTests.Profiles;
 
 namespace PANiXiDA.Core.ArchitectureTests.Domain;
 
@@ -10,7 +7,7 @@ public sealed class DomainSuite
 {
     private readonly DomainTest[] _tests;
 
-    private DomainSuite(DomainTest[] tests)
+    internal DomainSuite(DomainTest[] tests)
     {
         _tests = tests;
     }
@@ -18,14 +15,7 @@ public sealed class DomainSuite
     /// <summary>Discovers production modules and reads their expected unit test files once for both checks.</summary>
     public static DomainSuite Discover(string testDirectory, string root = "", string profile = "")
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(testDirectory);
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(profile);
-        var source = Repository.FindSource(Path.GetFullPath(testDirectory), root);
-        var repository = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(source))!;
-        var catalog = new ProjectCatalog(Repository.Discover(source), ArchitectureProfile.Select(source, profile));
-        var files = TestSources.Files(repository);
-        return new DomainSuite([.. DomainTypes.Discover(catalog).Select(type => DomainTest.Read(type, repository, files))]);
+        return DomainModules.Discover(testDirectory, root, profile).ReadTests();
     }
 
     /// <summary>Requires a matching file with at least one Fact or Theory for each concrete domain type.</summary>
