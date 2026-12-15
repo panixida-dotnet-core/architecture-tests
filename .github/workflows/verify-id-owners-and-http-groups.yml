@@ -1,0 +1,244 @@
+name: Architecture package verification
+on:
+  push:
+    branches: [validation/domain-id-owners-and-http-groups]
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 464e420b13c9d9e31519b095a4f55e46ae48da2f
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack all extensions
+        run: |
+          git rev-parse HEAD
+          dotnet restore
+          dotnet build --no-restore -c Release
+          dotnet pack . -c Release --no-build --output "$RUNNER_TEMP/feed"
+          for pkg in "$RUNNER_TEMP"/feed/*.nupkg; do unzip -p "$pkg" '*.nuspec'; done
+      - uses: actions/checkout@v7
+        with:
+          repository: tactical-heroes/api
+          ref: bf36d7276a5bdc4bae81a231de7275dbcac9985a
+          path: consumer
+          persist-credentials: false
+      - name: Configure local package versions in a disposable API tree
+        run: |
+          mv consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          git rev-parse HEAD
+          project=$(echo tests/*.ArchitectureTests/*.csproj)
+          version=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Domain.*.nupkg .nupkg)
+          export VERSION=${version#PANiXiDA.Core.ArchitectureTests.Domain.}
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version=os.environ["VERSION"]
+          props=Path("Directory.Packages.props")
+          proj=next(Path("tests").glob("*.ArchitectureTests/*.csproj"))
+          base="PANiXiDA.Core.ArchitectureTests"
+          exts=[e for e in ["TestConventions","DependencyInjection","Presentation.Http"] if (base+"."+e) not in proj.read_text()]
+          versions=re.sub(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
+          props.write_text(versions.replace("</ItemGroup>", "".join(f'<PackageVersion Include="{base}.{e}" Version="{version}" />\n' for e in exts)+"</ItemGroup>",1))
+          proj.write_text(proj.read_text().replace("</ItemGroup>", "".join(f'<PackageReference Include="{base}.{e}" PrivateAssets="all" />\n' for e in exts)+"</ItemGroup>",1))
+          if "DependencyInjection" not in exts:
+              exit()
+          settings=proj.parent/"EntityFrameworkChecks.cs"
+          original=settings.read_text().replace("static partial void Configure(EntityFrameworkOptions options)", "internal static void ConfigureServices(DependencyInjectionOptions options)")
+          settings.write_text('using PANiXiDA.Core.ArchitectureTests.DependencyInjection;\n'+original.rstrip()[:-1]+'''
+              static partial void Configure(EntityFrameworkOptions options)
+              {
+                  options.AlternateInlineEntityName = type => "Application" + type.Name;
+                  ConfigureServices(options);
+              }
+          }
+
+          public sealed partial class DependencyInjectionChecks
+          {
+              static partial void Configure(DependencyInjectionOptions options)
+              {
+                  EntityFrameworkChecks.ConfigureServices(options);
+              }
+          }
+          ''')
+          print(settings.read_text())
+          PY
+          dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+          grep -F "ArchitectureTests" "$(dirname "$project")/obj/project.assets.json" | grep -F "$VERSION" | head -20 || true
+          dotnet build "$project" --no-restore -p:RunAnalyzers=false -v:q
+      - name: Compare ownership and endpoint groups in the real runner
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,collections,traceback,xml.etree.ElementTree as ET
+          root=Path.cwd()
+          temp=Path(os.environ["RUNNER_TEMP"])
+          project=next(root.glob("tests/*.ArchitectureTests/*.csproj"))
+          modules=sorted(p.parent.name for p in root.glob("src/Modules/*/*.Domain/*.csproj"))
+          print("MODULES",len(modules),modules)
+          assert len(modules)==9
+          methods=["ExternalStronglyTypedIds_Should_HaveAnOwnerInAnotherModule_When_Declared","AggregateRoots_Should_HaveEndpointGroups_When_Declared"]
+          rules=["Domain/DomainTypeLocationConventionTests.cs","Presentation/EndpointVerticalSliceConventionTests.cs"]
+          errors=[]
+          def check(label,number,expected=None,count=2):
+              method=methods[number-1]
+              folder=temp/label
+              args=["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-method","*."+method]
+              result=subprocess.run(args,cwd=project.parent,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              try:
+                  trx=ET.parse(next(folder.glob("*.trx")))
+                  rows=trx.findall(".//{*}UnitTestResult")
+                  classes=[e.get("className") for e in trx.findall(".//{*}TestMethod")]
+                  print(label,method,classes,[r.get("outcome") for r in rows])
+                  assert len(rows)==count and len(set(classes))==count
+                  assert sum(".Generated." in name for name in classes)==1
+                  for row in rows:
+                      message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                      if expected is not None:
+                          print(message[:225])
+                          assert expected in message and row.get("outcome")=="Failed",message[:600]
+                      else:
+                          assert row.get("outcome")=="Passed",message[:600]
+                  assert result.returncode==(2 if expected is not None else 0),result.returncode
+                  print("PARITY OK",label)
+              except Exception:
+                  print(result.stdout[-1400:])
+                  traceback.print_exc()
+                  errors.append(label)
+          check("baseline-identifiers",1)
+          check("baseline-groups",2)
+          def layer(module,suffix):
+              return next(root.glob("src/Modules/"+module+"/*."+suffix+"/*.csproj")).parent
+          local=layer("FileManager","Domain")
+          remote=layer("Battle","Domain")
+          web=layer("Battle","Presentation")
+          other=layer("FileManager","Presentation")
+          domain="""using PANiXiDA.Core.Domain.Entities;
+          using PANiXiDA.Core.Domain.Identifiers;
+          using PANiXiDA.Core.Domain.AggregateRoots;
+          using PANiXiDA.Core.Domain.DomainEvents;
+          """
+          def declaration(folder,body):
+              return domain+"namespace "+folder.name+".Probe;\n"+body
+          def key(name):
+              return "public readonly partial record struct "+name+"(Guid Value) : IStronglyTypedId;\n"
+          def entity(name):
+              return key("FixtureKey")+"public sealed class "+name+"(FixtureKey key) : Entity<FixtureKey>(key);\n"
+          aggregate="""public sealed class Person : IAggregateRoot
+          {
+              public IReadOnlyCollection<DomainEvent> GetDomainEvents() => [];
+              public void ClearDomainEvents() => throw new NotSupportedException();
+          }
+          """
+          def group(folder,space="Features.People",name="PeopleEndpoints",marker=True):
+              return """using Asp.Versioning;
+          using Microsoft.AspNetCore.Routing;
+          using PANiXiDA.Core.Presentation.Http.Endpoints;
+          namespace """+folder.name+"."+space+";\ninternal sealed class "+name+(" : IEndpointGroup" if marker else "")+"""
+          {
+              public string Route => "people";
+              public string Name => "People";
+              public ApiVersion ApiVersion => new(1, 0);
+              public void Map(IEndpointRouteBuilder endpoints) { }
+          }
+          """
+          def probe(label,number,files,expected=None):
+              paths=[]
+              try:
+                  for folder,body in files:
+                      path=folder/"DeliberatelyDifferentSourcePath.cs"
+                      assert not path.exists()
+                      paths.append(path)
+                      path.write_text(body)
+                  subprocess.run(["dotnet","build",str(project),"--no-restore","-p:RunAnalyzers=false","-v:q"],check=True)
+                  check(label,number,expected)
+              except Exception:
+                  errors.append(label)
+                  traceback.print_exc()
+              finally:
+                  for path in paths: path.unlink(missing_ok=True)
+          ext=(local,declaration(local,key("ShipmentId")))
+          owner=(remote,declaration(remote,entity("Shipment")))
+          probe("missing-owner",1,[ext],"ShipmentId")
+          probe("same-module-name-only",1,[(local,declaration(local,key("ShipmentId")+entity("Shipment")))],"ShipmentId")
+          probe("local-exact-key-different-name",1,[(local,declaration(local,entity("Shipment")))])
+          probe("other-module-owner",1,[ext,owner])
+          probe("owners-in-two-other-modules",1,[ext,owner,(layer("Games","Domain"),declaration(layer("Games","Domain"),entity("Shipment")))])
+          probe("abstract-owner",1,[ext,(remote,declaration(remote,entity("Shipment").replace("sealed class","abstract class")))],"ShipmentId")
+          probe("interface-ignored",1,[(local,declaration(local,"public interface IShipmentId : IStronglyTypedId { }"))])
+          probe("entity-without-generic-base",1,[ext,(remote,declaration(remote,"public sealed class Shipment : IEntity { }"))],"ShipmentId")
+          person=(remote,declaration(remote,aggregate))
+          expected="Features.People.PeopleEndpoints"
+          probe("missing-group",2,[person],expected)
+          probe("wrong-module",2,[person,(other,group(other))],expected)
+          probe("wrong-namespace",2,[person,(web,group(web,"Features.Person"))],expected)
+          probe("wrong-name",2,[person,(web,group(web,name="PersonEndpoints"))],expected)
+          probe("group-interface-missing",2,[person,(web,group(web,marker=False))],expected)
+          probe("abstract-group",2,[person,(web,group(web).replace("sealed class","abstract class"))],expected)
+          probe("irregular-plural-physical-path-ignored",2,[person,(web,group(web))])
+          probe("same-short-name-in-another-module",2,[person,(web,group(web)),(other,group(other))])
+          for path in rules:
+              (project.parent/path).unlink()
+          subprocess.run(["dotnet","clean",str(project),"-v:q"],check=True)
+          for repeat in range(2):
+              subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q"],check=True)
+              folder=temp/("only-"+str(repeat))
+              subprocess.run(["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(folder),"--filter-class","PANiXiDA.Core.ArchitectureTests.Generated.*"],cwd=project.parent,check=True)
+              trx=ET.parse(next(folder.glob("*.trx")))
+              results=trx.findall(".//{*}UnitTestResult")
+              tests=trx.findall(".//{*}TestMethod")
+              counts=collections.Counter(t.get("className").split(".")[-1] for t in tests)
+              names=collections.Counter(t.get("name") for t in tests)
+              print("CLEAN",repeat,len(results),counts,names)
+              assert len(results)==30 and all(t.get("outcome")=="Passed" for t in results)
+              assert counts=={"ArchitectureChecks":14,"DomainChecks":3,"PresentationHttpChecks":1,"TestConventionsChecks":6,"DependencyInjectionChecks":1,"EntityFrameworkChecks":5}
+              assert all(names[m]==1 for m in methods)
+          print("ERRORS",errors)
+          assert not errors
+          PY
+      - name: Run the full API architecture project without the two local rules
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          dotnet test --project tests/*.ArchitectureTests/*.csproj --no-build --no-restore --results-directory "$RUNNER_TEMP/all" --report-trx
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 464e420b13c9d9e31519b095a4f55e46ae48da2f
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify extensions
+        run: |
+          dotnet restore
+          dotnet build --no-restore
+          for p in tests/*ArchitectureTests.{Domain,Presentation.Http}.*Tests/*.csproj; do
+            dotnet test --project "$p" --no-restore --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
+          done
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
+          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests.Domain;+PANiXiDA.Core.ArchitectureTests.Presentation.Http" -reporttypes:"TextSummary;Cobertura"
+          cat coverage/Summary.txt
+          python3 - <<'PY'
+          from xml.etree import ElementTree as ET
+          for c in ET.parse("coverage/Cobertura.xml").iter("class"):
+              for x in c.findall("./lines/line"):
+                  if x.get("hits")=="0" or not x.get("condition-coverage","100%").startswith("100%"):
+                      print("GAP",c.get("filename"),x.attrib)
+          PY
+          dotnet format --verify-no-changes --severity warn --no-restore
+      - name: Verify package installation
+        if: always()
+        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
