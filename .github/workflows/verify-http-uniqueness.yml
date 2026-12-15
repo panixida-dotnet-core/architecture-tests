@@ -123,48 +123,37 @@ jobs:
                   body=body.replace(key,value)
               f.write_text(body)
               return f
-          def pair(label,second,expectedName=None,expectedRoute=None):
-              a=probe("FileManager","/probe//items/","//detail/",1,"BaseA",explicit='.WithName(Prefix + "Lookup")')
-              b=probe("Compendium",*second)
-              try:
-                  build()
-                  compare(label,0,expectedName)
-                  compare(label,1,expectedRoute)
-              finally:
-                  a.unlink()
-                  b.unlink()
-          pair("different-urls-same-name",["/other/","/detail",2,"UniqueLookup"],"Endpoint name 'UniqueLookup'")
-          pair("same-triple",["PROBE","ITEMS/Detail",1,"BaseA","Get",'.WithName("uniquelookup")'],None,"|GET|/PROBE/ITEMS/Detail")
-          pair("other-version",["probe","items/detail",2,"Other"])
-          pair("other-method",["probe","items/detail",1,"Other","Post"])
-          local=project.parent/"Presentation"/"EndpointMappingConventionTests.cs"
-          s=local.read_text()
-          a=s.index('    [Fact(DisplayName = "Endpoint names should be unique')
-          b=s.index('\n}',a)
-          assert s[a:b].count("[Fact(")==2
-          local.write_text(s[:a].rstrip()+s[b:])
-          assert local.read_text().count("[Fact(")==2
-          subprocess.run(["dotnet","clean",str(project),"-v:q"],check=True)
-          for repeat in range(2):
-              build(True)
-              trx=run("generated"+str(repeat),["--filter-class","PANiXiDA.Core.ArchitectureTests.Generated.*"])
+          def failure(label, needle):
+              build()
+              trx=run(label,["--filter-method","*."+methods[0]],2)
               tests=trx.findall(".//{*}TestMethod")
-              names=collections.Counter(t.get("name") for t in tests)
-              counts=collections.Counter(t.get("className").split(".")[-1] for t in tests)
-              print("GENERATED",repeat,len(tests),counts)
-              assert len(names)==len(tests)==32 and counts["PresentationHttpChecks"]==3
-              assert all(names[m]==1 for m in methods)
-          trx=run("full",[])
+              rows=trx.findall(".//{*}UnitTestResult")
+              assert len(tests)==len(rows)==2
+              for row in rows:
+                  message="\n".join(e.text or "" for e in row.findall(".//{*}Message"))
+                  assert row.get("outcome")=="Failed" and needle in message,message[:600]
+              print("EDGE MATCH",label,needle)
+          a=probe("FileManager","p","a",1,"First",explicit='.WithName("Both")')
+          b=probe("Compendium","p","b",1,"Both")
+          text=a.read_text()
+          arrow=text[:text.index("    public void Map(EndpointMapBuilder")]+'    public void Map(EndpointMapBuilder b) => b.MapGet(b.Route, () => "ok").WithName("Both");\n}\n'
+          a.write_text(arrow)
+          build()
+          compare("arrow-name-fallback",0)
+          b.unlink()
+          a.write_text(text.replace("internal sealed class Lookup", "internal abstract class Lookup")+"\ninternal sealed class Derived : Lookup { }\n")
+          failure("abstract-declaration","FileManager.Presentation.Probes.Lookup")
+          a.write_text(text.replace("internal sealed class Lookup", "internal static class Outer { internal sealed class Lookup")+"\n}\n")
+          failure("nested-declaration","FileManager.Presentation.Probes.Outer.Lookup")
+          a.write_text(text.replace("internal sealed class Lookup","#if !DEBUG\ninternal sealed class Lookup")+"\n#endif\n")
+          b=probe("Compendium","p","b",1,"Both")
+          subprocess.run(["dotnet","build",str(project),"-c","Release","--no-restore","-p:RunAnalyzers=false","-v:q"],check=True)
+          trx=run("release-default",["--configuration","Release","--filter-method","*."+methods[0]])
           tests=trx.findall(".//{*}TestMethod")
-          for method in methods+["EndpointMappings_Should_DeclareAuthorizationIntent_When_Mapped","EndpointMappings_Should_NotRepeatGroupAuthorization_When_AuthorizationMatches"]:
-              classes=[t.get("className").split(".")[-1] for t in tests if t.get("name")==method]
-              print("RESULT",method,classes)
-              assert classes==(["PresentationHttpChecks"] if method in methods else ["EndpointMappingConventionTests"])
-          print("FULL",len(tests),len(trx.findall(".//{*}UnitTestResult")))
-          assert len(tests)==54
-          subprocess.run(["git","diff","--stat"],check=True)
+          assert len(tests)==2
+          print("EDGE MATCH default-workspace-release-test",len(tests))
           PY
-  tests:
+  release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -176,24 +165,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Verify extensions
+      - name: Validate the solution in Release
         run: |
           dotnet restore
-          dotnet build --no-restore -v:q
-          for p in tests/*ArchitectureTests.Presentation.Http.*Tests/*.csproj; do
-            dotnet test --project "$p" --no-restore --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
-          done
-          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
-          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests.Presentation.Http" -reporttypes:"TextSummary;Cobertura"
-          cat coverage/Summary.txt
-          python3 - <<'PY'
-          from xml.etree import ElementTree as ET
-          for c in ET.parse("coverage/Cobertura.xml").iter("class"):
-              for x in c.findall("./lines/line"):
-                  if x.get("hits")=="0" or not x.get("condition-coverage","100%").startswith("100%"):
-                      print("GAP",c.get("filename"),x.attrib)
-          PY
           dotnet format --verify-no-changes --severity warn --no-restore
-      - name: Verify package installation
-        if: always()
-        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
+          dotnet build --configuration Release --no-restore
+          dotnet test --configuration Release --no-build --no-restore
