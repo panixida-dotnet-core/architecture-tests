@@ -1,0 +1,40 @@
+name: Architecture package verification
+on:
+  push:
+    branches: [validation/http-endpoint-uniqueness]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1f27054a5a7c50c63fe388cb57a5ad82b10ea8e2
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify extensions
+        run: |
+          dotnet restore
+          dotnet build --no-restore -v:q
+          for p in tests/*ArchitectureTests.Presentation.Http.*Tests/*.csproj; do
+            dotnet test --project "$p" --no-restore --no-build --coverage --coverage-output-format cobertura --coverage-output report.cobertura.xml --results-directory "$RUNNER_TEMP/reports/$(basename "$p")"
+          done
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
+          reportgenerator -reports:"$RUNNER_TEMP/reports/*/report.cobertura.xml" -targetdir:coverage -assemblyfilters:"+PANiXiDA.Core.ArchitectureTests.Presentation.Http" -reporttypes:"TextSummary;Cobertura"
+          cat coverage/Summary.txt
+          python3 - <<'PY'
+          from xml.etree import ElementTree as ET
+          for c in ET.parse("coverage/Cobertura.xml").iter("class"):
+              for x in c.findall("./lines/line"):
+                  if x.get("hits")=="0" or not x.get("condition-coverage","100%").startswith("100%"):
+                      print("GAP",c.get("filename"),x.attrib)
+          PY
+          dotnet format --verify-no-changes --severity warn --no-restore
+      - name: Verify package installation
+        if: always()
+        run: dotnet test --project tests/PANiXiDA.Core.ArchitectureTests.IntegrationTests/PANiXiDA.Core.ArchitectureTests.IntegrationTests.csproj --no-restore --filter-method "*.PackageReference_WithRuntimeExtensions_RunsAllChecks"
