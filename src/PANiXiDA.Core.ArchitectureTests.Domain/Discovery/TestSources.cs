@@ -11,12 +11,23 @@ internal static class TestSources
 
     internal static HashSet<string> Files(string root)
     {
-        var tests = Path.Combine(root, UnitTestPath.TestsDirectory);
+        var tests = Path.Combine(root, TestPath.TestsDirectory);
         return Directory.EnumerateFiles(tests, SourcePattern, SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(tests, path).Split(Path.DirectorySeparatorChar)
                 .Any(segment => segment.Equals(BuildOutput, StringComparison.OrdinalIgnoreCase)
                     || segment.Equals(IntermediateOutput, StringComparison.OrdinalIgnoreCase)))
             .ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal static string[]? Read(string root, string relativePath, HashSet<string> sources)
+    {
+        var path = Path.Combine(root, relativePath);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        return sources.Contains(path) ? MethodNames(File.ReadAllText(path)) : [];
     }
 
     internal static string[] MethodNames(string source)
@@ -27,7 +38,7 @@ internal static class TestSources
             .Select(method => method.Identifier.ValueText)];
     }
 
-    private static bool IsTest(AttributeSyntax attribute)
+    internal static bool IsTest(AttributeSyntax attribute)
     {
         var name = attribute.Name switch
         {

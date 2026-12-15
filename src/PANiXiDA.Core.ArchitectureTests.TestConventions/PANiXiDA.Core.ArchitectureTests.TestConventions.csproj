@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
+
+        <AssemblyName>PANiXiDA.Core.ArchitectureTests.TestConventions</AssemblyName>
+
+        <PackageId>PANiXiDA.Core.ArchitectureTests.TestConventions</PackageId>
+        <Description>Reusable architecture tests for source file and test method conventions in .NET applications.</Description>
+        <PackageTags>dotnet;architecture;architecture-tests;testing;xunit;roslyn</PackageTags>
+
+        <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Nerdbank.GitVersioning">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests.Domain/PANiXiDA.Core.ArchitectureTests.Domain.csproj" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/TestConventionsChecks.cs.txt"
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>

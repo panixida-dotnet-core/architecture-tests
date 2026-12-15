@@ -18,7 +18,9 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="TngTech.ArchUnitNET" />
+        <InternalsVisibleTo Include="$(AssemblyName).DependencyInjection" />
         <InternalsVisibleTo Include="$(AssemblyName).Domain" />
+        <InternalsVisibleTo Include="$(AssemblyName).TestConventions" />
         <InternalsVisibleTo Include="$(AssemblyName).EntityFrameworkCore" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />

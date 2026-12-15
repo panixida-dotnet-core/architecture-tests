@@ -14,6 +14,7 @@ internal static class PersistenceConsumer
             namespace Store.Orders.Domain;
             public sealed class Order : IAggregateRoot
             {
+                public int Id { get; set; }
                 public System.Collections.Generic.IReadOnlyCollection<DomainEvent> GetDomainEvents() => [];
                 public void ClearDomainEvents() => throw new System.NotSupportedException();
             }
@@ -30,6 +31,8 @@ internal static class PersistenceConsumer
             using PANiXiDA.Core.Infrastructure.Persistence.Ef.Read;
             using PANiXiDA.Core.Infrastructure.Persistence.Ef.Read.Models;
             using Store.Orders.Application.Orders.Abstractions;
+            using Store.Orders.Domain;
+            using Store.Orders.Infrastructure.Persistence.Features.Orders.Write;
             using Store.Orders.Infrastructure.Persistence.Core;
             using Store.Orders.Infrastructure.Persistence.Features.Orders.Read;
             using Store.Orders.Infrastructure.Persistence.Features.Orders.Read.DbModels;
@@ -43,7 +46,11 @@ internal static class PersistenceConsumer
 
                 public sealed class OrdersWriteDbContext(DbContextOptions<OrdersWriteDbContext> options) : DbContext(options)
                 {
-                    protected override void OnModelCreating(ModelBuilder model) => model.Entity<OrderReadDbModel>().ToTable("orders");
+                    protected override void OnModelCreating(ModelBuilder model)
+                    {
+                        model.Entity<OrderReadDbModel>().ToTable("orders");
+                        model.Entity<Order>().ToTable("aggregate_orders");
+                    }
                 }
 
                 public static class Registration
@@ -53,8 +60,13 @@ internal static class PersistenceConsumer
                         services.AddDbContext<OrdersReadDbContext>(builder => builder.UseNpgsql(config["Database"]));
                         services.AddDbContext<OrdersWriteDbContext>(builder => builder.UseNpgsql(config["Database"]));
                         services.AddScoped<IOrdersReadRepository, OrdersReadRepository>();
+                        services.AddScoped<OrdersRepository>();
                     }
                 }
+            }
+            namespace Store.Orders.Infrastructure.Persistence.Features.Orders.Write
+            {
+                public sealed class OrdersRepository;
             }
             namespace Store.Orders.Infrastructure.Persistence.Features.Orders.Read.DbModels
             {
@@ -79,8 +91,16 @@ internal static class PersistenceConsumer
             }
             """);
         File.WriteAllText(Path.Combine(repository.Tests, "Settings.cs"), """
+            using PANiXiDA.Core.ArchitectureTests.DependencyInjection;
             using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
             namespace PANiXiDA.Core.ArchitectureTests.Generated;
+            public sealed partial class DependencyInjectionChecks
+            {
+                static partial void Configure(DependencyInjectionOptions options)
+                {
+                    options.Configuration["Database"] = "Host=localhost;Database=sample";
+                }
+            }
             public sealed partial class EntityFrameworkChecks
             {
                 static partial void Configure(EntityFrameworkOptions options)

@@ -2,7 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
+namespace PANiXiDA.Core.ArchitectureTests.DependencyInjection.Discovery;
 
 internal static class ModuleServices
 {

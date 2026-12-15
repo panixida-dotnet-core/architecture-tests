@@ -1,15 +1,15 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
+using PANiXiDA.Core.ArchitectureTests.DependencyInjection.Discovery;
 
-namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests.Discovery;
+namespace PANiXiDA.Core.ArchitectureTests.DependencyInjection.IntegrationTests.Discovery;
 
 public sealed class ModuleServicesTests
 {
     [Fact(DisplayName = "Default registration passes configuration, optional arguments and module services")]
     public void Create_WithConventionalRegistration_PopulatesTheCollection()
     {
-        var options = new EntityFrameworkOptions();
+        var options = new DependencyInjectionOptions();
         options.Configuration["Region"] = "west";
 
         var services = ModuleServices.Create(typeof(ModuleServicesTests).Assembly, options.Configuration);
