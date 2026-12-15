@@ -15,7 +15,7 @@ public sealed class PresentationHttpSuiteTests
     [Fact(DisplayName = "The endpoint group convention requires an aggregate across all modules")]
     public void ValidateEndpointGroups_WithoutAggregates_Fails()
     {
-        var suite = new PresentationHttpSuite([new PresentationModule("Store.Directory.Presentation", [], [])]);
+        var suite = new PresentationHttpSuite([new PresentationModule("Store.Directory.Presentation", [], [])], ".");
 
         Should.Throw<InvalidOperationException>(suite.ValidateEndpointGroups).Message.ShouldContain("No aggregate roots");
     }

@@ -8,8 +8,27 @@ internal sealed class HttpRepository : IDisposable
 {
     private static readonly PortableExecutableReference Domain = Compile("PANiXiDA.Core.Domain",
         "namespace PANiXiDA.Core.Domain.AggregateRoots; public interface IAggregateRoot { }");
-    private static readonly PortableExecutableReference Http = Compile("PANiXiDA.Core.Presentation.Http",
-        "namespace PANiXiDA.Core.Presentation.Http.Endpoints; public interface IEndpointGroup { }");
+    internal const string Contracts = """
+        namespace PANiXiDA.Core.Presentation.Http.Endpoints
+        {
+            public interface IEndpointGroup
+            {
+                string Route => "/Orders//";
+                string ApiVersion => "1.0";
+            }
+            public interface IEndpoint
+            {
+                string Name => "List";
+                string Route => "//Items/";
+            }
+            public interface IEndpoint<TGroup> : IEndpoint { }
+            public class EndpointMapBuilder
+            {
+                public void MapGet() { }
+            }
+        }
+        """;
+    private static readonly PortableExecutableReference Http = Compile("PANiXiDA.Core.Presentation.Http", Contracts);
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
 
     internal string Root => _root.FullName;

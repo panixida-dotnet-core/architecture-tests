@@ -6,7 +6,7 @@ Run reusable architecture checks alongside your application tests with `dotnet t
 | --- | --- |
 | `PANiXiDA.Core.ArchitectureTests` | 14 checks for module structure and dependencies. No EF Core or database provider dependency. |
 | `PANiXiDA.Core.ArchitectureTests.Domain` | Three checks for identifier ownership and unit test files that mirror domain types and methods. |
-| `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | One check for aggregate endpoint groups in HTTP applications. |
+| `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | Three checks for aggregate endpoint groups and unique endpoint names and routes. |
 | `PANiXiDA.Core.ArchitectureTests.TestConventions` | Six source checks for unit, integration and functional tests in application modules. |
 | `PANiXiDA.Core.ArchitectureTests.DependencyInjection` | One runtime check for module registrations without any EF Core dependency. |
 | `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Five runtime checks for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
@@ -75,6 +75,14 @@ For applications that expose aggregate roots through HTTP endpoint groups, add t
 
 The extension loads the application's Domain and Presentation assemblies for complete modules and requires at least one concrete aggregate across them. For `Shop.Sales.Domain.Orders.Order`, it expects exactly one concrete `IEndpointGroup` with the full name `Shop.Sales.Presentation.Features.Orders.OrdersEndpoints`. It pluralizes singular aggregate names with Humanizer and reads compiled type names independently of source paths. Applications without this HTTP convention can omit the package. Functional test file checks remain in `.TestConventions`.
 
+The two mapping checks share one Roslyn snapshot of the single root `.slnx` solution. Restore and build the solution before running them. They inspect compiled source documents in `.Presentation` projects under `src/`, excluding `bin`, `obj`, `Generated` and `Migrations`. The checks require at least one mapping. Endpoint and group types need parameterless constructors so their metadata can be read without starting a web host.
+
+An endpoint name is unique across the application, including all API versions. Names are case-sensitive. A constant `WithName` on a mapping statement overrides the endpoint's `Name`. Route keys compare the group API version, each HTTP method and the combined group and endpoint path without regard to case. Empty path segments are ignored. For `MapMethods`, the check uses the distinct constant strings in the methods argument.
+
+The workspace evaluates the solution's default configuration. Use the same configuration for the test build when source items vary by configuration. Keep mappings in concrete, top-level endpoints. The declared C# type name must match the compiled endpoint's full name. An unresolved mapping fails discovery. An expression-bodied method or a local variable initializer falls back to the endpoint's `Name` property.
+
+When the MSBuild workspace package is transitive, the HTTP build target supplies its .NET build host from the resolved NuGet package. A direct workspace reference already supplies that content.
+
 ### Test conventions
 
 Add the following direct reference to check the test files for handlers, validators, Infrastructure implementations and endpoints. The runner needs the module assemblies and their runtime dependencies, including Presentation. The extension shares the Domain package's source reader. Only direct package references generate test classes.
@@ -101,7 +109,7 @@ The generated `DependencyInjectionChecks` class accepts a partial `Configure(Dep
 
 ### Entity Framework Core
 
-For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below generate 19 tests. Add the other four extensions to run all 30.
+For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below generate 19 tests. Add the other four extensions to run all 32.
 
 ```xml
 <ItemGroup>

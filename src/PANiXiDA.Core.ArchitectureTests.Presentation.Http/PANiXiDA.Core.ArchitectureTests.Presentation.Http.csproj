@@ -6,7 +6,7 @@
         <AssemblyName>PANiXiDA.Core.ArchitectureTests.Presentation.Http</AssemblyName>
 
         <PackageId>PANiXiDA.Core.ArchitectureTests.Presentation.Http</PackageId>
-        <Description>Reusable architecture tests for HTTP endpoint groups in .NET applications.</Description>
+        <Description>Reusable architecture tests for HTTP endpoints and groups in .NET applications.</Description>
         <PackageTags>dotnet;architecture;architecture-tests;presentation;http;endpoints;xunit</PackageTags>
 
         <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
@@ -19,6 +19,8 @@
         </PackageReference>
         <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
         <PackageReference Include="Humanizer.Core" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+        <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>

@@ -9,6 +9,11 @@ internal static class ConventionConsumer
 
     internal static void AddTests(SampleRepository repository)
     {
+        var solution = new XElement("Solution", Directory.EnumerateFiles(Path.Combine(repository.Root, "src"), "*.csproj",
+            SearchOption.AllDirectories).Select(path => new XElement("Project",
+                new XAttribute("Path", Path.GetRelativePath(repository.Root, path)))));
+        solution.Save(Path.Combine(repository.Root, "Store.slnx"));
+
         File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Application"), "Handler.cs"), """
             using PANiXiDA.Core.Application.Messaging.EventBus.Handlers;
             using PANiXiDA.Core.Domain.DomainEvents;
@@ -31,15 +36,20 @@ internal static class ConventionConsumer
                 new XAttribute("VersionOverride", PresentationVersion), new XAttribute("ExcludeAssets", "analyzers"))));
         xml.Save(project);
         File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Presentation"), "Endpoint.cs"), """
+            using Microsoft.AspNetCore.Builder;
             using PANiXiDA.Core.Presentation.Http.Endpoints;
+            using Store.Orders.Presentation.Features.Orders;
             namespace Store.Orders.Presentation.Orders;
 
-            public sealed class Endpoint : IEndpoint
+            internal sealed class Endpoint : IEndpoint<OrdersEndpoints>
             {
                 public string Route => "/orders";
                 public string Name => "Orders";
                 public string Summary => "Orders";
-                public void Map(EndpointMapBuilder builder) { }
+                public void Map(EndpointMapBuilder builder)
+                {
+                    builder.MapGet(builder.Route, () => "Orders");
+                }
             }
             """);
 
