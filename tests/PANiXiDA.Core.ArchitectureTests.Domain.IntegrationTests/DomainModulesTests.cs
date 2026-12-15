@@ -32,15 +32,17 @@ public sealed class DomainModulesTests
             internal readonly struct PurchaseId : IStronglyTypedId { }
             internal readonly struct LocalKey : IStronglyTypedId { }
             internal abstract class LineId : IStronglyTypedId { }
+            internal readonly struct InvoiceID : IStronglyTypedId { }
             internal interface IMarker : IStronglyTypedId { }
             """);
 
         var modules = DomainModules.Discover(repository.Tests);
 
         var lines = Should.Throw<InvalidOperationException>(modules.ValidateIdentifierOwners).Message.Split(Environment.NewLine);
-        lines.Length.ShouldBe(2);
-        lines[0].ShouldStartWith("External.LineId ");
-        lines[1].ShouldStartWith("External.PurchaseId ");
+        lines.Length.ShouldBe(3);
+        lines[0].ShouldStartWith("External.InvoiceID ");
+        lines[1].ShouldStartWith("External.LineId ");
+        lines[2].ShouldStartWith("External.PurchaseId ");
     }
 
     [Fact(DisplayName = "A concrete entity in another module can own an identifier even when its own key has a different name")]
