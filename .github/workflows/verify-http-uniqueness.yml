@@ -19,7 +19,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: Inspect workspace host copy items in a minimal installed package
         run: |
-          dotnet pack -c Release -o "$RUNNER_TEMP/feed" -p:PackageVersion=1.0.0-test8 -v:q
+          dotnet pack -c Release -o "$RUNNER_TEMP/feed" -v:q
           mkdir "$RUNNER_TEMP/sample"
           cd "$RUNNER_TEMP/sample"
           cat > Sample.csproj <<'XML'
@@ -36,6 +36,10 @@ jobs:
           </Project>
           XML
           echo '<Project />' >Probe.targets
+          filename=$(basename "$RUNNER_TEMP"/feed/PANiXiDA.Core.ArchitectureTests.Presentation.Http.*.nupkg .nupkg)
+          version=${filename#PANiXiDA.Core.ArchitectureTests.Presentation.Http.}
+          echo "Resolved local version $version"
+          sed -i "s/1.0.0-test8/[$version]/" Sample.csproj
           dotnet restore --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json -v:q
           cp "$GITHUB_WORKSPACE"/src/*Http/build/*.txt .
           python3 - <<'PY'
