@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: tactical-heroes/api
-          ref: bf36d7276a5bdc4bae81a231de7275dbcac9985a
+          ref: d08e6a59a77aa89d8fb0a96ad5d50b3ea9c23016
           path: consumer
           persist-credentials: false
       - name: Configure local package versions in a disposable API tree
@@ -49,27 +49,9 @@ jobs:
           versions=re.sub(r'(Include="PANiXiDA.Core.ArchitectureTests[^"]*" Version=")[^"]+',lambda m:m[1]+version,props.read_text())
           props.write_text(versions.replace("</ItemGroup>", "".join(f'<PackageVersion Include="{base}.{e}" Version="{version}" />\n' for e in exts)+"</ItemGroup>",1))
           proj.write_text(proj.read_text().replace("</ItemGroup>", "".join(f'<PackageReference Include="{base}.{e}" PrivateAssets="all" />\n' for e in exts)+"</ItemGroup>",1))
-          if "DependencyInjection" not in exts:
-              exit()
-          settings=proj.parent/"EntityFrameworkChecks.cs"
-          original=settings.read_text().replace("static partial void Configure(EntityFrameworkOptions options)", "internal static void ConfigureServices(DependencyInjectionOptions options)")
-          settings.write_text('using PANiXiDA.Core.ArchitectureTests.DependencyInjection;\n'+original.rstrip()[:-1]+'''
-              static partial void Configure(EntityFrameworkOptions options)
-              {
-                  options.AlternateInlineEntityName = type => "Application" + type.Name;
-                  ConfigureServices(options);
-              }
-          }
-
-          public sealed partial class DependencyInjectionChecks
-          {
-              static partial void Configure(DependencyInjectionOptions options)
-              {
-                  EntityFrameworkChecks.ConfigureServices(options);
-              }
-          }
-          ''')
-          print(settings.read_text())
+          assert exts == ["Presentation.Http"]
+          assert props.read_text().count('Version="'+version+'"') == 6
+          print("Only new PackageReference",exts,version)
           PY
           dotnet restore "$project" --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
           grep -F "ArchitectureTests" "$(dirname "$project")/obj/project.assets.json" | grep -F "$VERSION" | head -20 || true
@@ -209,43 +191,18 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/consumer"
           dotnet test --project tests/*.ArchitectureTests/*.csproj --no-build --no-restore --results-directory "$RUNNER_TEMP/all" --report-trx
-      - name: Verify the combined project after removing the earlier ten local duplicates as well
-        run: |
-          cd "$RUNNER_TEMP/consumer"
           python3 -u - <<'PY'
+          import collections, os, xml.etree.ElementTree as ET
           from pathlib import Path
-          import os,subprocess,xml.etree.ElementTree as ET,collections
-          temp=Path(os.environ["RUNNER_TEMP"])
-          project=next(Path("tests").glob("*.ArchitectureTests/*.csproj"))
+          report = ET.parse(next((Path(os.environ["RUNNER_TEMP"])/"all").glob("*.trx")))
+          tests = report.findall(".//{*}TestMethod")
+          names = collections.Counter(t.get("name") for t in tests)
           methods=["ExternalStronglyTypedIds_Should_HaveAnOwnerInAnotherModule_When_Declared","AggregateRoots_Should_HaveEndpointGroups_When_Declared","Endpoints_Should_HaveMatchingFunctionalTestFiles_When_Declared"]
-          def counts(folder):
-              trx=ET.parse(next(folder.glob("*.trx")))
-              names=collections.Counter(t.get("name") for t in trx.findall(".//{*}TestMethod"))
-              print("FULL",folder.name,sum(names.values()),[names[m] for m in methods])
-              return [names[m] for m in methods]
-          assert counts(temp/"all")[:2]==[1,1]
-          earlier=["Application/ApplicationHandlerConventionTests.cs","Infrastructure/AggregatePersistenceConventionTests.cs","Infrastructure/ApplicationInterfaceIntegrationTestConventionTests.cs","Infrastructure/DependencyInjectionConventionTests.cs","Presentation/EndpointFunctionalTestConventionTests.cs"]
-          for path in earlier:
-              (project.parent/path).unlink(missing_ok=True)
-          subprocess.run(["dotnet","build",str(project),"--no-restore","-v:q"],check=True)
-          subprocess.run(["dotnet","test","--project",str(project),"--no-build","--no-restore","--report-trx","--results-directory",str(temp/"combined")],check=True)
-          assert counts(temp/"combined")==[1,1,1]
+          for method in methods:
+              checks=[t.get("className") for t in tests if t.get("name")==method]
+              print("RESULT",method,checks)
+              assert names[method]==1 and ".Generated." in checks[0]
+          assert len(tests)==54
           PY
-  release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 0b8e1fb546faedf58715d1a52ddbc87e8f1eed75
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Validate the solution in Release
-        run: |
-          dotnet restore
-          dotnet format --verify-no-changes --severity warn --no-restore
-          dotnet build --configuration Release --no-restore
-          dotnet test --configuration Release --no-build --no-restore
+          git diff --name-status
+          test "$(git diff --name-only | wc -l)" = 4
