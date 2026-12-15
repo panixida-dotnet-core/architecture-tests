@@ -6,7 +6,7 @@
         <AssemblyName>PANiXiDA.Core.ArchitectureTests.Domain</AssemblyName>
 
         <PackageId>PANiXiDA.Core.ArchitectureTests.Domain</PackageId>
-        <Description>Reusable architecture tests for domain unit test conventions in .NET applications.</Description>
+        <Description>Reusable architecture tests for domain models and unit test conventions in .NET applications.</Description>
         <PackageTags>dotnet;architecture;architecture-tests;domain;unit-testing;xunit;roslyn</PackageTags>
 
         <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>

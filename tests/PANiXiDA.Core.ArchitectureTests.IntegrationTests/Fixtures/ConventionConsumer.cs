@@ -43,6 +43,21 @@ internal static class ConventionConsumer
             }
             """);
 
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Presentation"), "Groups.cs"), """
+            using Asp.Versioning;
+            using Microsoft.AspNetCore.Routing;
+            using PANiXiDA.Core.Presentation.Http.Endpoints;
+            namespace Store.Orders.Presentation.Features.Orders;
+
+            internal sealed class OrdersEndpoints : IEndpointGroup
+            {
+                public string Route => "orders";
+                public string Name => "Orders";
+                public ApiVersion ApiVersion => new(1, 0);
+                public void Map(IEndpointRouteBuilder endpoints) { }
+            }
+            """);
+
         Write("UnitTests/Application/HandlerTests.cs", "[Fact] public void HandleAsync_Should_Work() { }");
         Write("UnitTests/Application/ValidatorTests.cs", "[Theory] public void Validate_Should_Work() { }");
         Write("FunctionalTests/Presentation/Orders/EndpointTests.cs", string.Empty);

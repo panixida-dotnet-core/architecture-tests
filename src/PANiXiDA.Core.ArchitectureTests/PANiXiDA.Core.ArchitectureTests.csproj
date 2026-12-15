@@ -22,6 +22,7 @@
         <InternalsVisibleTo Include="$(AssemblyName).Domain" />
         <InternalsVisibleTo Include="$(AssemblyName).TestConventions" />
         <InternalsVisibleTo Include="$(AssemblyName).EntityFrameworkCore" />
+        <InternalsVisibleTo Include="$(AssemblyName).Presentation.Http" />
         <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
         <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
     </ItemGroup>

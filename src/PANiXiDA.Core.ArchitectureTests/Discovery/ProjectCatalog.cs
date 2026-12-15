@@ -30,6 +30,11 @@ internal sealed class ProjectCatalog
     internal IEnumerable<ProductionProject> ModuleProjects =>
         Projects.Values.Where(project => Profile.RequiredLayers.Contains(project.Layer));
 
+    internal bool IsComplete(string module)
+    {
+        return Profile.RequiredLayers.All(layer => Projects.ContainsKey($"{module}.{layer}"));
+    }
+
     internal IEnumerable<ProductionProject> ArchitecturalProjects()
     {
         yield return Host;

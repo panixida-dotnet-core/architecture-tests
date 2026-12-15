@@ -37,6 +37,13 @@ internal sealed class DomainRepository : IDisposable
 
     internal string Invoice => Path.Combine(Domain, "InvoiceTests.cs");
 
+    internal void AddDomain(string source)
+    {
+        var name = $"Store.Module{Guid.NewGuid():N}";
+        DomainAssemblies.CompileDomain(name, source);
+        File.WriteAllText(Path.Combine(_root.FullName, "src", name + ".Domain.csproj"), "<Project />");
+    }
+
     internal void RemoveLayer(string layer)
     {
         File.Delete(Path.Combine(_root.FullName, "src", $"{Module}.{layer}.csproj"));

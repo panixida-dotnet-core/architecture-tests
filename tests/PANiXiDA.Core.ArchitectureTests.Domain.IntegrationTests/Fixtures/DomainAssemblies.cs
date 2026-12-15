@@ -12,7 +12,11 @@ internal static class DomainAssemblies
 
     private const string CoreSource = """
         namespace PANiXiDA.Core.Domain.AggregateRoots { public interface IAggregateRoot { } }
-        namespace PANiXiDA.Core.Domain.Entities { public interface IEntity { } }
+        namespace PANiXiDA.Core.Domain.Entities
+        {
+            public interface IEntity { }
+            public abstract class Entity<T> : IEntity { }
+        }
         namespace PANiXiDA.Core.Domain.Identifiers { public interface IStronglyTypedId { } }
         namespace PANiXiDA.Core.Domain.ValueObjects { public abstract class ValueObject { } }
         namespace PANiXiDA.Core.Domain.Enumerations { public abstract class Enumeration<T> { } }
@@ -26,14 +30,15 @@ internal static class DomainAssemblies
         using PANiXiDA.Core.Domain.ValueObjects;
         namespace Store.Sales.Domain
         {
-            public sealed class Invoice : IAggregateRoot
+            public abstract class Aggregate<T> : Entity<T>, IAggregateRoot { }
+            public sealed class Invoice : Aggregate<InvoiceId>
             {
                 public void Pay() { }
                 internal static void Pay(int amount) { }
             }
 
             internal sealed class Line : IEntity { }
-            internal readonly struct InvoiceId : IStronglyTypedId { }
+            public readonly struct InvoiceId : IStronglyTypedId { }
             internal abstract class BaseAmount : ValueObject { }
             internal sealed class Amount : BaseAmount { }
             internal abstract class State<T> : Enumeration<T> { }
@@ -45,15 +50,22 @@ internal static class DomainAssemblies
         }
         """;
 
-    internal static Assembly Domain { get; } = BuildDomain();
+    private static readonly PortableExecutableReference CoreReference = LoadCore();
+
+    internal static Assembly Domain { get; } = CompileDomain(Module, DomainSource);
 
     internal static Assembly Foreign { get; } = Load(Compile("Foreign.Models", DomainSource + Environment.NewLine + CoreSource));
 
-    private static Assembly BuildDomain()
+    internal static Assembly CompileDomain(string module, string source)
+    {
+        return Load(Compile(module + ".Domain", source, CoreReference));
+    }
+
+    private static PortableExecutableReference LoadCore()
     {
         var core = Compile(CoreName, CoreSource);
         Load(core);
-        return Load(Compile(Module + ".Domain", DomainSource, MetadataReference.CreateFromImage(core)));
+        return MetadataReference.CreateFromImage(core);
     }
 
     private static byte[] Compile(string name, string source, params MetadataReference[] references)
