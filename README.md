@@ -79,6 +79,10 @@ The two mapping checks share one Roslyn snapshot of the single root `.slnx` solu
 
 An endpoint name is unique across the application, including all API versions. Names are case-sensitive. A constant `WithName` on a mapping statement overrides the endpoint's `Name`. Route keys compare the group API version, each HTTP method and the combined group and endpoint path without regard to case. Empty path segments are ignored. For `MapMethods`, the check uses the distinct constant strings in the methods argument.
 
+The workspace evaluates the solution's default configuration. Use the same configuration for the test build when source items vary by configuration. Keep mappings in concrete, top-level endpoints. The declared C# type name must match the compiled endpoint's full name. An unresolved mapping fails discovery. An expression-bodied method or a local variable initializer falls back to the endpoint's `Name` property.
+
+When the MSBuild workspace package is transitive, the HTTP build target supplies its .NET build host from the resolved NuGet package. A direct workspace reference already supplies that content.
+
 ### Test conventions
 
 Add the following direct reference to check the test files for handlers, validators, Infrastructure implementations and endpoints. The runner needs the module assemblies and their runtime dependencies, including Presentation. The extension shares the Domain package's source reader. Only direct package references generate test classes.

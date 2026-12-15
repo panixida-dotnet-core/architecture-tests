@@ -64,6 +64,8 @@ public sealed class ArchitectureChecksTests
 
         await CheckConsumerAsync(repository, feed, version, references, string.Join(Environment.NewLine, extensions));
 
+        Directory.GetFiles(Path.Combine(repository.Tests, "bin"), "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll",
+            SearchOption.AllDirectories).Length.ShouldBe(1);
         Directory.GetFiles(repository.Tests, "PANiXiDA.DomainChecks.g.cs", SearchOption.AllDirectories).Length.ShouldBe(1);
         Directory.GetFiles(repository.Tests, "PANiXiDA.EntityFrameworkChecks.g.cs", SearchOption.AllDirectories).Length.ShouldBe(1);
     }

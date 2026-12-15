@@ -9,7 +9,7 @@ public sealed class MappingInventoryTests
     {
         using var repository = new HttpRepository();
         const string declarations = """
-            namespace MODULE.Presentation
+            namespace MODULE.Presentation.Features
             {
                 internal sealed class Group : IEndpointGroup { }
                 internal sealed class Read : IEndpoint<Group>
@@ -26,7 +26,7 @@ public sealed class MappingInventoryTests
         File.WriteAllText(Path.Combine(source, project), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-              <ItemGroup><Compile Remove="Excluded.cs" /></ItemGroup>
+              <ItemGroup><Compile Remove="Excluded.cs" Condition="'$(Configuration)' == 'Debug'" /></ItemGroup>
             </Project>
             """);
         File.WriteAllText(Path.Combine(source, "Contracts.cs"), HttpRepository.Contracts);

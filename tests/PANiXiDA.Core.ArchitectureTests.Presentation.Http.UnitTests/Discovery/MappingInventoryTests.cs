@@ -10,7 +10,7 @@ public sealed class MappingInventoryTests
     public void Documents_WithLinkedAndExcludedPaths_ReturnsOrderedSources()
     {
         using var workspace = new AdhocWorkspace();
-        var source = Path.GetFullPath("src");
+        var source = Path.Combine(Path.GetTempPath(), "src");
         var solution = workspace.CurrentSolution;
         Add("B.Presentation", source, "Z.cs", "A.cs", "obj/Test.cs", "BIN/Test.cs", "Generated/Test.cs", "mIGRations/Test.cs",
             "../src2/Linked.cs", null);

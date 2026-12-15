@@ -49,6 +49,7 @@ public sealed class MappingSourceTests
                     const string head = "HEAD";
                     new Local().MapGet();
                     Missing();
+                    System.MapGet();
                     Unknown.MapGet();
                     b.Missing();
                     b.MapGet();
@@ -85,13 +86,32 @@ public sealed class MappingSourceTests
                     Pair(b.MapGet(), b.MapGet().WithName("sibling"));
                     b.MapGet().Unknown();
                 }
+                void Arrow(EndpointMapBuilder b) => b.MapGet().WithName("expression");
                 void Pair(Handler first, Handler second) { }
             }
             """);
 
         var names = MappingSource.Read(model, []).Select(mapping => mapping.ExplicitName);
 
-        names.ShouldBe(["GetOrders", "inner", null, null, null, "sibling", null]);
+        names.ShouldBe(["GetOrders", "inner", null, null, null, "sibling", null, null]);
+    }
+
+    [Fact(DisplayName = "Source keys preserve the declaring type even for abstract and nested endpoints")]
+    public void Read_WithNonBindableDeclarations_PreservesSourceIdentities()
+    {
+        var model = Compile("""
+            abstract class Parent : IEndpoint { public void Map(EndpointMapBuilder b) => b.MapGet(); }
+            class Derived : Parent { }
+            class Container { public class Child : IEndpoint { void Map(EndpointMapBuilder b) => b.MapPost(); } }
+            """);
+
+        var sources = MappingSource.Read(model, []);
+
+        sources.Select(mapping => mapping.Endpoint).ShouldBe(["Parent", "Container.Child"]);
+        foreach (var source in sources)
+        {
+            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [])).Message.ShouldContain(source.Endpoint);
+        }
     }
 
     [Fact(DisplayName = "Repeated endpoint group declarations fail discovery")]

@@ -18,4 +18,22 @@
       <FileWrites Include="$(_PresentationHttpChecksFile)" />
     </ItemGroup>
   </Target>
+
+  <Target Name="PANiXiDAPresentationHttpBuildHost"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="ResolvePackageAssets"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))
+            and !@(PackageReference->AnyHaveMetadataValue('Identity', 'Microsoft.CodeAnalysis.Workspaces.MSBuild'))">
+    <ItemGroup>
+      <_PresentationWorkspace Include="@(RuntimeCopyLocalItems->WithMetadataValue('Filename', 'Microsoft.CodeAnalysis.Workspaces.MSBuild'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_PresentationHost>@(_PresentationWorkspace->'%(RootDir)%(Directory)../../contentFiles/any/any/BuildHost-netcore/')</_PresentationHost>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_PresentationHost)' != ''">
+      <None Include="$(_PresentationHost)**/*" Link="BuildHost-netcore/%(RecursiveDir)%(Filename)%(Extension)"
+            CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>
