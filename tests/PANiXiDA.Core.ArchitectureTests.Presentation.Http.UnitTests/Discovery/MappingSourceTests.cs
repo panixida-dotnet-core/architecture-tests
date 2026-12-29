@@ -144,7 +144,7 @@ public sealed class MappingSourceTests
         groups["Group"].ShouldBe(["RequireAuthorization(GetPolicy(),\"A\")", "AllowAnonymous()"]);
         mappings[0].Authorization.ShouldBe(groups["Group"]);
         mappings[0].RelativePath.ShouldBe("src/Read.cs");
-        mappings[0].LineNumber.ShouldBe(model.SyntaxTree.GetText().Lines.GetLineFromPosition(mappings[0].Position).LineNumber + 1);
+        mappings[0].LineNumber.ShouldBe(model.SyntaxTree.GetText(TestContext.Current.CancellationToken).Lines.GetLineFromPosition(mappings[0].Position).LineNumber + 1);
         mappings.Length.ShouldBe(4);
         mappings.Skip(1).ShouldAllBe(mapping => mapping.Authorization.Length == 0);
     }
