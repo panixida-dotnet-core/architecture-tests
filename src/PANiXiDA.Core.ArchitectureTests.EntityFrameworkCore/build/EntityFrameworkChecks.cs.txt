@@ -9,7 +9,9 @@ namespace PANiXiDA.Core.ArchitectureTests.Generated;
 
 public sealed partial class EntityFrameworkChecks
 {
-    private static readonly Lazy<EntityFrameworkSuite> Suite = new(Discover);
+    private static readonly Lazy<EntityFrameworkOptions> Options = new(CreateOptions);
+    private static readonly Lazy<EntityFrameworkSuite> Suite = new(() => EntityFrameworkSuite.Discover(
+        Setting("EntityFrameworkTestsDirectory"), Options.Value, Setting("EntityFrameworkTestsRoot"), Setting("EntityFrameworkTestsProfile")));
 
     static partial void Configure(EntityFrameworkOptions options);
 
@@ -43,12 +45,18 @@ public sealed partial class EntityFrameworkChecks
         Suite.Value.ValidateDatabaseContexts();
     }
 
-    private static EntityFrameworkSuite Discover()
+    [Fact(DisplayName = "Read model sorting should be nonempty when default sorting is declared")]
+    public void ReadModelSorting_Should_BeNonempty_When_DefaultSortingIsDeclared()
+    {
+        Assert.SkipUnless(Options.Value.RequireDefaultSorting, "Set RequireDefaultSorting to enforce nonempty defaults.");
+        Suite.Value.ValidateDefaultSorting();
+    }
+
+    private static EntityFrameworkOptions CreateOptions()
     {
         var options = new EntityFrameworkOptions();
         Configure(options);
-        return EntityFrameworkSuite.Discover(Setting("EntityFrameworkTestsDirectory"), options,
-            Setting("EntityFrameworkTestsRoot"), Setting("EntityFrameworkTestsProfile"));
+        return options;
     }
 
     private static string Setting(string key)

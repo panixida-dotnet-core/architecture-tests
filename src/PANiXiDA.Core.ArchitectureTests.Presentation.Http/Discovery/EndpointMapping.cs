@@ -7,12 +7,11 @@ internal sealed record EndpointMapping(string Endpoint, string[] Methods, string
     private const string VersionProperty = "ApiVersion";
     private const char Separator = '/';
 
-    internal static EndpointMapping Create(MappingSource source, Type endpoint)
+    internal static EndpointMapping Create(BoundMapping mapping)
     {
-        var contract = endpoint.GetInterfaces().FirstOrDefault(type =>
-            type.IsGenericType && type.GetGenericTypeDefinition() == Type.GetType(HttpContracts.GroupedEndpoint))
-            ?? throw new InvalidOperationException($"{endpoint.FullName} must implement IEndpoint<TGroup>.");
-        var group = contract.GetGenericArguments()[0];
+        var source = mapping.Source;
+        var endpoint = mapping.Endpoint;
+        var group = mapping.Group;
         var instance = Activator.CreateInstance(endpoint, nonPublic: true)!;
         var groupInstance = Activator.CreateInstance(group, nonPublic: true)!;
         var endpointType = Type.GetType(HttpContracts.EndpointContract, throwOnError: true)!;

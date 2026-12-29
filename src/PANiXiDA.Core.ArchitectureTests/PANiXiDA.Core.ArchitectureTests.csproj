@@ -18,6 +18,7 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="TngTech.ArchUnitNET" />
+        <InternalsVisibleTo Include="$(AssemblyName).Application" />
         <InternalsVisibleTo Include="$(AssemblyName).DependencyInjection" />
         <InternalsVisibleTo Include="$(AssemblyName).Domain" />
         <InternalsVisibleTo Include="$(AssemblyName).TestConventions" />

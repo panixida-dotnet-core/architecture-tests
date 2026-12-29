@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <SonarQubeTestProject>false</SonarQubeTestProject>
+
+        <AssemblyName>PANiXiDA.Core.ArchitectureTests.Application</AssemblyName>
+
+        <PackageId>PANiXiDA.Core.ArchitectureTests.Application</PackageId>
+        <Description>Reusable architecture tests for the application layer in .NET modules.</Description>
+        <PackageTags>dotnet;architecture;architecture-tests;application;validation;fluentvalidation;xunit</PackageTags>
+
+        <RepositoryUrl>https://github.com/panixida-dotnet-core/architecture-tests</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/panixida-dotnet-core/architecture-tests</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Nerdbank.GitVersioning">
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="../PANiXiDA.Core.ArchitectureTests/PANiXiDA.Core.ArchitectureTests.csproj" />
+        <PackageReference Include="PANiXiDA.Core.Application" ExcludeAssets="analyzers" />
+        <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+        <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="build/$(PackageId).targets;build/ApplicationChecks.cs.txt"
+              Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>

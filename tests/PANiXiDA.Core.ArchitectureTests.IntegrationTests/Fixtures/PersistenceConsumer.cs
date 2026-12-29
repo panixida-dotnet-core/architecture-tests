@@ -105,6 +105,7 @@ internal static class PersistenceConsumer
             {
                 static partial void Configure(EntityFrameworkOptions options)
                 {
+                    options.RequireDefaultSorting = true;
                     options.Configuration["Database"] = "Host=localhost;Database=sample";
                 }
             }

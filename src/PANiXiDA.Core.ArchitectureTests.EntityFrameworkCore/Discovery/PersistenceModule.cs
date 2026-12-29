@@ -14,6 +14,8 @@ internal sealed record PersistenceModule(string Name, Assembly Domain, Assembly 
 
     internal string FeatureRoot(string feature) => $"{Infrastructure.GetName().Name}.{FeatureNamespace}.{feature}";
 
+    internal bool IsComplete { get; init; } = true;
+
     internal string ProjectDirectory { get; init; } = string.Empty;
 
     internal string ShortName => Name[(Name.LastIndexOf('.') + 1)..];
@@ -27,6 +29,7 @@ internal sealed record PersistenceModule(string Name, Assembly Domain, Assembly 
         return [.. RuntimeModule.Discover(testDirectory, root, profile).Select(module =>
             new PersistenceModule(module.Name, module.Load(Layer.Domain), module.Load(Layer.Application), module.Load(Layer.Infrastructure))
             {
+                IsComplete = module.Projects.IsComplete(module.Name),
                 ProjectDirectory = Path.GetDirectoryName(module.Project(Layer.Infrastructure).FilePath)!
             })];
     }

@@ -27,6 +27,8 @@ public sealed class MappingSourceTests
             {
                 public Handler WithName(string name) => this;
                 public Handler Metadata() => this;
+                public Handler RequireAuthorization(params string[] names) => this;
+                public Handler AllowAnonymous() => this;
             }
         }
         """;
@@ -110,8 +112,41 @@ public sealed class MappingSourceTests
         sources.Select(mapping => mapping.Endpoint).ShouldBe(["Parent", "Container.Child"]);
         foreach (var source in sources)
         {
-            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [])).Message.ShouldContain(source.Endpoint);
+            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [])).Message.ShouldContain(source.Endpoint);
         }
+    }
+
+    [Fact(DisplayName = "The group uses the entire declaration and the endpoint uses only its enclosing expression statement")]
+    public void Read_WithDynamicDeclarations_NormalizesExpressionsWithoutEvaluation()
+    {
+        var model = Compile("""
+            class Group : IEndpointGroup
+            {
+                string GetPolicy() => throw new System.Exception();
+                void Register(Handler group) => group.RequireAuthorization(GetPolicy( ), "A").AllowAnonymous();
+            }
+            class Read : IEndpoint
+            {
+                string GetPolicy() => throw new System.Exception();
+                void Map(EndpointMapBuilder builder)
+                {
+                    builder.MapGet().RequireAuthorization(GetPolicy(), "A").AllowAnonymous().AllowAnonymous();
+                    var value = builder.MapGet().RequireAuthorization(GetPolicy(), "A");
+                    builder.MapGet().Unknown();
+                }
+                void Arrow(EndpointMapBuilder builder) => builder.MapGet().AllowAnonymous();
+            }
+            """);
+        var groups = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        var mappings = MappingSource.Read(model, groups, "src/Read.cs");
+
+        groups["Group"].ShouldBe(["RequireAuthorization(GetPolicy(),\"A\")", "AllowAnonymous()"]);
+        mappings[0].Authorization.ShouldBe(groups["Group"]);
+        mappings[0].RelativePath.ShouldBe("src/Read.cs");
+        mappings[0].LineNumber.ShouldBe(model.SyntaxTree.GetText().Lines.GetLineFromPosition(mappings[0].Position).LineNumber + 1);
+        mappings.Length.ShouldBe(4);
+        mappings.Skip(1).ShouldAllBe(mapping => mapping.Authorization.Length == 0);
     }
 
     [Fact(DisplayName = "Repeated endpoint group declarations fail discovery")]

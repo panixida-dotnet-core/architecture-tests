@@ -4,7 +4,7 @@ namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.IntegrationTests.Dis
 
 public sealed class MappingInventoryTests
 {
-    [Fact(DisplayName = "Both checks share the first solution snapshot and read only compiled source documents")]
+    [Fact(DisplayName = "All mapping checks share the first solution snapshot and read only compiled source documents")]
     public async Task DiscoverAsync_WithSolution_UsesOneSnapshot()
     {
         using var repository = new HttpRepository();
@@ -39,6 +39,7 @@ public sealed class MappingInventoryTests
         await suite.ValidateEndpointNamesAsync();
         File.Delete(solution);
         await suite.ValidateEndpointRoutesAsync();
+        await suite.ValidateGroupAuthorizationAsync();
     }
 
     [Fact(DisplayName = "Missing or ambiguous root solutions fail mapping discovery")]

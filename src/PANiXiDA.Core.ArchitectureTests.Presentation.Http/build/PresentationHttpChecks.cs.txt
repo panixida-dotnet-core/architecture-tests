@@ -32,6 +32,12 @@ public sealed class PresentationHttpChecks
         return Suite.Value.ValidateEndpointRoutesAsync();
     }
 
+    [Fact(DisplayName = "Endpoint mappings should not repeat matching group authorization when authorization matches")]
+    public Task EndpointMappings_Should_NotRepeatGroupAuthorization_When_AuthorizationMatches()
+    {
+        return Suite.Value.ValidateGroupAuthorizationAsync();
+    }
+
     private static string Setting(string key)
     {
         return typeof(PresentationHttpChecks).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

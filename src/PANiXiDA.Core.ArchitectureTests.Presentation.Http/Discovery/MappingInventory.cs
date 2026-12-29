@@ -11,29 +11,29 @@ internal static class MappingInventory
     private static readonly char[] PathSeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
     private static readonly string[] ExcludedDirectories = ["bin", "obj", "Generated", "Migrations"];
 
-    internal static async Task<EndpointMapping[]> DiscoverAsync(string source, PresentationModule[] modules)
+    internal static async Task<BoundMapping[]> DiscoverAsync(string source, PresentationModule[] modules)
     {
         var root = Directory.GetParent(source)!.FullName;
         var path = Directory.EnumerateFiles(root, SolutionPattern).Single();
         using var workspace = MSBuildWorkspace.Create();
         var solution = await workspace.OpenSolutionAsync(path).ConfigureAwait(false);
         var mappings = new List<MappingSource>();
-        var groups = new HashSet<string>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var document in Documents(solution, source))
         {
             var model = await document.GetSemanticModelAsync().ConfigureAwait(false);
-            mappings.AddRange(MappingSource.Read(model, groups));
+            mappings.AddRange(MappingSource.Read(model, groups, Path.GetRelativePath(root, document.FilePath!)));
         }
 
-        return Bind(mappings, modules);
+        return Bind(mappings, modules, groups);
     }
 
-    internal static EndpointMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules)
+    internal static BoundMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules, Dictionary<string, string[]> groups)
     {
         var endpoints = modules.SelectMany(module => module.Endpoints).ToDictionary(type => type.FullName!, StringComparer.Ordinal);
         return [.. mappings.OrderBy(mapping => mapping.Endpoint, StringComparer.Ordinal)
             .ThenBy(mapping => mapping.Position)
-            .Select(mapping => EndpointMapping.Create(mapping, endpoints[mapping.Endpoint]))];
+            .Select(mapping => BoundMapping.Bind(mapping, endpoints[mapping.Endpoint], groups))];
     }
 
     internal static IEnumerable<Document> Documents(Solution solution, string source)

@@ -1,0 +1,16 @@
+<Project>
+  <Target Name="PANiXiDAApplicationChecks"
+          BeforeTargets="GetAssemblyAttributes;CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsTestProject)' != 'false' and '$(Language)' == 'C#'
+            and @(PackageReference->AnyHaveMetadataValue('Identity', 'xunit.v3'))">
+    <PropertyGroup>
+      <_ApplicationChecksFile>$(IntermediateOutputPath)PANiXiDA.ApplicationChecks.g.cs</_ApplicationChecksFile>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)ApplicationChecks.cs.txt"
+          DestinationFiles="$(_ApplicationChecksFile)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(_ApplicationChecksFile)" />
+      <FileWrites Include="$(_ApplicationChecksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

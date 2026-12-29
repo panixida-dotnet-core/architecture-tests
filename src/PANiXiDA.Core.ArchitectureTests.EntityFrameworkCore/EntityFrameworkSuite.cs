@@ -61,6 +61,13 @@ public sealed class EntityFrameworkSuite
         Validate(AggregateReadPersistence.Check);
     }
 
+    /// <summary>Checks the public static default sorting values of concrete read model sortings in complete modules.</summary>
+    public void ValidateDefaultSorting()
+    {
+        Validate(_modules.Where(module => module.IsComplete)
+            .SelectMany(module => ReadModelSorting.Violations(module.Infrastructure.GetTypes())));
+    }
+
     /// <summary>Compares relational store metadata within each module without connecting to a database.</summary>
     public void ValidateReadDatabaseSchema()
     {

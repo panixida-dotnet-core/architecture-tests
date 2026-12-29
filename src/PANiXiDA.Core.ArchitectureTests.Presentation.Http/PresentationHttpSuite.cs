@@ -8,12 +8,15 @@ namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http;
 public sealed class PresentationHttpSuite
 {
     private readonly PresentationModule[] _modules;
+    private readonly Lazy<Task<BoundMapping[]>> _inventory;
     private readonly Lazy<Task<EndpointMapping[]>> _mappings;
 
     internal PresentationHttpSuite(PresentationModule[] modules, string source)
     {
         _modules = modules;
-        _mappings = new Lazy<Task<EndpointMapping[]>>(() => MappingInventory.DiscoverAsync(source, modules));
+        _inventory = new Lazy<Task<BoundMapping[]>>(() => MappingInventory.DiscoverAsync(source, modules));
+        _mappings = new Lazy<Task<EndpointMapping[]>>(async () =>
+            [.. (await _inventory.Value.ConfigureAwait(false)).Select(EndpointMapping.Create)]);
     }
 
     /// <summary>Loads Domain and Presentation layers for complete modules of the selected profile.</summary>
@@ -26,6 +29,12 @@ public sealed class PresentationHttpSuite
         var catalog = modules[0].Projects;
         var complete = modules.Where(module => catalog.IsComplete(module.Name));
         return new PresentationHttpSuite([.. complete.Select(PresentationModule.Load)], catalog.Projects.Values.First().SourceRoot);
+    }
+
+    /// <summary>Reports endpoint authorization declarations repeated from their own group.</summary>
+    public async Task ValidateGroupAuthorizationAsync()
+    {
+        GroupAuthorization.Validate(await _inventory.Value.ConfigureAwait(false));
     }
 
     /// <summary>Requires unique endpoint names across all modules, HTTP methods and API versions.</summary>
