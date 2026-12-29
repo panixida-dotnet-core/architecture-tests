@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
 using PANiXiDA.Core.Domain.AggregateRoots;
 using PANiXiDA.Core.Domain.DomainEvents;
@@ -19,7 +20,7 @@ public sealed class PersistenceModuleTests
 
     private abstract class Root : IAggregateRoot
     {
-        public IReadOnlyCollection<DomainEvent> GetDomainEvents() => [];
+        public IReadOnlyCollection<DomainEvent> GetDomainEvents() => ReadOnlyCollection<DomainEvent>.Empty;
 
         public void ClearDomainEvents() => throw new NotSupportedException();
     }
