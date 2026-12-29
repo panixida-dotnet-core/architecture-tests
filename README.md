@@ -52,7 +52,7 @@ With Central Package Management, pin the version in `Directory.Packages.props` a
 
 ### Application
 
-Add `<PackageReference Include="PANiXiDA.Core.ArchitectureTests.Application" PrivateAssets="all" />` to the same test project. The extension discovers queries through the test project's dependency manifest. Each matching property must use the expected child validator in every query validator. Queries without pagination or sorting parameters require no setup.
+Add `<PackageReference Include="PANiXiDA.Core.ArchitectureTests.Application" PrivateAssets="all" />` to the same test project. The extension discovers queries through the test project's dependency manifest. Each matching property must use the expected child validator in every query validator. Discovery includes abstract query types and derived query interfaces. Validators need public parameterless constructors. Queries without pagination or sorting parameters require no setup.
 
 ### Domain
 
@@ -147,7 +147,7 @@ public sealed partial class EntityFrameworkChecks
 }
 ```
 
-To require a nonempty default for each read model sorting, set `options.RequireDefaultSorting = true;` inside `Configure(EntityFrameworkOptions options)`. The default is off because EF allows `SortingParameters.None`. Enabling it does not require a sorting type to exist.
+To require a nonempty default for each read model sorting, set `options.RequireDefaultSorting = true;` inside `Configure(EntityFrameworkOptions options)`. The default is off because EF allows `SortingParameters.None`. The property must be public, static and declared on the concrete sorting type. Enabling the check does not require a sorting type to exist.
 
 For a different composition root, assign `options.CreateServices` a delegate receiving the infrastructure assembly and configuration. Return an `IServiceCollection` containing your scoped context factories and repositories. To change provider exclusions, set `options.IgnoreColumn` to a predicate taking the EF provider name and store column name. The default excludes PostgreSQL system columns only for the Npgsql provider.
 

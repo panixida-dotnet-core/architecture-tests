@@ -15,13 +15,14 @@ public sealed class ReadModelSortingTests
     }
 
     [Fact(DisplayName = "An empty default or an explicit implementation without a public getter fails")]
-    public void Violations_WithoutPublicNonemptyValue_ListsBothTypes()
+    public void Violations_WithoutPublicNonemptyValue_ListsInvalidTypes()
     {
-        var errors = ReadModelSorting.Violations([typeof(Hidden), typeof(Empty)]).ToArray();
+        var errors = ReadModelSorting.Violations([typeof(Hidden), typeof(Empty), typeof(Inherited)]).ToArray();
 
-        errors.Length.ShouldBe(2);
+        errors.Length.ShouldBe(3);
         errors[0].ShouldContain(typeof(Empty).FullName!);
         errors[1].ShouldContain(typeof(Hidden).FullName!);
+        errors[2].ShouldContain(typeof(Inherited).FullName!);
     }
 
     private sealed class Computed : IReadModelSorting<int>
@@ -42,9 +43,11 @@ public sealed class ReadModelSortingTests
         public static IQueryable<int> ApplySorting(IQueryable<int> query, SortingParameters sortingParameters) => query;
     }
 
+    private sealed class Inherited : AbstractSorting;
+
     private abstract class AbstractSorting : IReadModelSorting<int>
     {
-        public static SortingParameters DefaultSorting => SortingParameters.None;
+        public static SortingParameters DefaultSorting => SortingParameters.Ascending("Id");
         public static IQueryable<int> ApplySorting(IQueryable<int> query, SortingParameters sortingParameters) => query;
     }
 }

@@ -141,7 +141,7 @@ public sealed class MappingSourceTests
 
         var mappings = MappingSource.Read(model, groups, "src/Read.cs");
 
-        groups["Group"].ShouldBe(["RequireAuthorization(GetPolicy(),\"A\")", "AllowAnonymous()"]);
+        groups["Group"].ShouldBe(["AllowAnonymous()", "RequireAuthorization(GetPolicy(),\"A\")"]);
         mappings[0].Authorization.ShouldBe(groups["Group"]);
         mappings[0].RelativePath.ShouldBe("src/Read.cs");
         mappings[0].LineNumber.ShouldBe(model.SyntaxTree.GetText(TestContext.Current.CancellationToken).Lines.GetLineFromPosition(mappings[0].Position).LineNumber + 1);

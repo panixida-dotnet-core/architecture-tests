@@ -1,5 +1,6 @@
 using PANiXiDA.Core.Application.Messaging.Mediator.Contracts;
 using PANiXiDA.Core.Application.Querying.Pagination;
+using PANiXiDA.Core.Application.Querying.Sorting;
 using PANiXiDA.Core.ArchitectureTests.Application.Discovery;
 using PANiXiDA.Core.ResultPattern;
 
@@ -29,7 +30,7 @@ public sealed class QueryTypesTests
 
             var queries = QueryTypes.Discover(directory.FullName, assembly);
 
-            queries.ShouldBe([typeof(Search)]);
+            queries.ShouldBe([typeof(Search), typeof(BaseQuery), typeof(IDerivedQuery)], ignoreOrder: true);
             var suite = new ApplicationSuite(queries);
             Should.Throw<InvalidOperationException>(() => suite.ValidateQueryValidators(typeof(PaginationParameters)))
                 .Message.ShouldContain("missing IValidator<Search>");
@@ -40,5 +41,9 @@ public sealed class QueryTypesTests
         }
     }
 
-    private sealed record Search(PaginationParameters Page) : IQuery<Result>;
+    private abstract class BaseQuery : IQuery<Result>;
+    private interface IDerivedQuery : IQuery<Result>;
+
+    private sealed record Search(PaginationParameters PaginationParameters, SortingParameters SortingParameters)
+        : IQuery<Result<PaginationResult<int>>>;
 }

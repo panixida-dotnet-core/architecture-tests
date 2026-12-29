@@ -10,13 +10,13 @@ namespace PANiXiDA.Core.ArchitectureTests.Application.UnitTests.Validation;
 
 public sealed class QueryValidatorsTests
 {
-    [Fact(DisplayName = "Each validator must attach the right child on every matching property")]
+    [Fact(DisplayName = "Every matching property needs the expected child validator")]
     public void Violations_WithTwoValidatorsAndTwoProperties_ReportsOnlyMissingChildren()
     {
-        var errors = QueryValidators.Violations(typeof(Search), typeof(PaginationParameters)).ToArray();
+        var errors = QueryValidators.Violations(typeof(TwoPages), typeof(PaginationParameters)).ToArray();
 
         errors.Length.ShouldBe(1);
-        errors[0].ShouldContain("Incomplete: Next must use");
+        errors[0].ShouldContain("MissingPage: Next must use");
         errors[0].ShouldContain(nameof(PaginationParametersValidator));
     }
 
@@ -25,7 +25,7 @@ public sealed class QueryValidatorsTests
     {
         var error = QueryValidators.Violations(typeof(Search), typeof(SortingParameters)).Single();
 
-        error.ShouldContain("Incomplete: Sort must use");
+        error.ShouldContain("Incomplete: SortingParameters must use");
         error.ShouldContain(typeof(ItemSortingValidator).FullName!);
     }
 
@@ -41,24 +41,50 @@ public sealed class QueryValidatorsTests
         QueryValidators.Violations(typeof(Ambiguous), sorting).Single().ShouldContain("exactly one result read model");
     }
 
+    [Fact(DisplayName = "The descriptor convention requires a public parameterless validator constructor")]
+    public void Violations_WithConstructorDependency_PreservesActivationError()
+    {
+        Should.Throw<MissingMethodException>(() =>
+            QueryValidators.Violations(typeof(Injected), typeof(SortingParameters)).ToArray());
+    }
+
+    private sealed record Injected(SortingParameters SortingParameters) : IQuery<Result<Item>>;
+
+    private sealed class InjectedValidator : AbstractValidator<Injected>
+    {
+        public InjectedValidator(ItemSortingValidator validator)
+        {
+            RuleFor(query => query.SortingParameters).SetValidator(validator);
+        }
+    }
+
     private sealed record Item : IReadModel;
     private sealed record MissingModel : IReadModel;
     private sealed record Other : IReadModel;
     private sealed class OtherSortingValidator;
     private sealed class ItemSortingValidator() : SortingParametersValidator(new HashSet<string>());
     private sealed class UnrelatedSortingValidator() : SortingParametersValidator(new HashSet<string>());
-    private sealed record Search(PaginationParameters First, PaginationParameters Next, SortingParameters Sort) : IQuery<Result<Item>>;
-    private sealed record Missing(PaginationParameters Page, SortingParameters Sort) : IQuery<Result<MissingModel>>;
-    private sealed record WrongBase(SortingParameters Sort) : IQuery<Result<Other>>;
-    private sealed record Ambiguous(SortingParameters Sort) : IQuery<Result<Item>>, IQuery<Result<Other>>;
+    private sealed record TwoPages(PaginationParameters First, PaginationParameters Next);
+    private sealed record Search(SortingParameters SortingParameters) : IQuery<Result<Item>>;
+    private sealed record Missing(PaginationParameters PaginationParameters, SortingParameters SortingParameters)
+        : IQuery<Result<PaginationResult<MissingModel>>>;
+    private sealed record WrongBase(SortingParameters SortingParameters) : IQuery<Result<Other>>;
+    private sealed record Ambiguous(SortingParameters SortingParameters) : IQuery<Result<Item>>, IQuery<Result<Other>>;
+
+    private sealed class MissingPage : AbstractValidator<TwoPages>
+    {
+        public MissingPage()
+        {
+            RuleFor(query => query.First).SetValidator(new PaginationParametersValidator());
+            RuleFor(query => query.Next).NotNull();
+        }
+    }
 
     private sealed class Complete : AbstractValidator<Search>
     {
         public Complete()
         {
-            RuleFor(query => query.First).SetValidator(new PaginationParametersValidator());
-            RuleFor(query => query.Next).SetValidator(new PaginationParametersValidator());
-            RuleFor(query => query.Sort).SetValidator(new ItemSortingValidator());
+            RuleFor(query => query.SortingParameters).SetValidator(new ItemSortingValidator());
         }
     }
 
@@ -66,9 +92,7 @@ public sealed class QueryValidatorsTests
     {
         public Incomplete()
         {
-            RuleFor(query => query.First).SetValidator(new PaginationParametersValidator());
-            RuleFor(query => query.Next).NotNull();
-            RuleFor(query => query.Sort).SetValidator(new UnrelatedSortingValidator());
+            RuleFor(query => query.SortingParameters).SetValidator(new UnrelatedSortingValidator());
         }
     }
 }
