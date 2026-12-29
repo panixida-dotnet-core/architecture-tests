@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using PANiXiDA.Core.Domain.AggregateRoots;
 using PANiXiDA.Core.Domain.DomainEvents;
 
@@ -6,7 +5,7 @@ namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests.F
 
 internal sealed class Order : IAggregateRoot
 {
-    public IReadOnlyCollection<DomainEvent> GetDomainEvents() => ReadOnlyCollection<DomainEvent>.Empty;
+    public IReadOnlyCollection<DomainEvent> GetDomainEvents() => throw new NotSupportedException();
 
     public void ClearDomainEvents() => throw new NotSupportedException();
 }
