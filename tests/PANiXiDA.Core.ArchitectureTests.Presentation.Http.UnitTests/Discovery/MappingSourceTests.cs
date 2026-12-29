@@ -21,6 +21,7 @@ public sealed class MappingSourceTests
                 public void MapPatch() { }
                 public void MapDelete() { }
                 public void MapMethods(string route, string[] httpMethods) { }
+                public Handler MapMethods() => new();
                 public void Other() { }
             }
             public class Handler
@@ -70,6 +71,25 @@ public sealed class MappingSourceTests
         mappings.ShouldAllBe(item => item.Endpoint == "Orders");
         mappings.Select(item => string.Join(',', item.Methods)).ShouldBe(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD,OPTIONS", ""]);
         MappingSource.Read(null, []).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Authorization discovery remains independent of the MapMethods parameter signature")]
+    public void Read_WithCustomMapMethods_LeavesMethodValidationToRouteDiscovery()
+    {
+        var model = Compile("""
+            class Orders : IEndpoint
+            {
+                void Map(EndpointMapBuilder builder)
+                {
+                    builder.MapMethods().RequireAuthorization("orders");
+                }
+            }
+            """);
+
+        var mapping = MappingSource.Read(model, []).Single();
+
+        mapping.Authorization.ShouldBe(["RequireAuthorization(\"orders\")"]);
+        Should.Throw<InvalidOperationException>(() => _ = mapping.Methods).Message.ShouldContain("httpMethods");
     }
 
     [Fact(DisplayName = "Only enclosing constant WithName calls in expression statements override the endpoint name")]

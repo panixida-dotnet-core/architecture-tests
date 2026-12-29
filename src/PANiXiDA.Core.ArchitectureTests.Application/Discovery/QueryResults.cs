@@ -10,7 +10,7 @@ internal static class QueryResults
     internal static Type[] ReadModels(Type query)
     {
         return [.. QueryTypes.Contracts(query)
-            .SelectMany(contract => Models(contract.GetGenericArguments()[0], ImmutableHashSet<Type>.Empty))
+            .SelectMany(contract => Models(contract.GetGenericArguments()[0], []))
             .Distinct()];
     }
 

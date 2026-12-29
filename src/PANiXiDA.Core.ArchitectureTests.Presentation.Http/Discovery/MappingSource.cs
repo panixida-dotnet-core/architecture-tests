@@ -5,10 +5,13 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.Discovery;
 
-internal sealed record MappingSource(string Endpoint, int Position, string[] Methods, string? ExplicitName)
+internal sealed record MappingSource(string Endpoint, int Position, string[]? HttpVerbs, string? ExplicitName)
 {
     private const string WithName = "WithName";
     private const string MethodsParameter = "httpMethods";
+
+    internal string[] Methods => HttpVerbs
+        ?? throw new InvalidOperationException($"MapMethods on {Endpoint} has no '{MethodsParameter}' argument.");
 
     internal string RelativePath { get; init; } = string.Empty;
     internal int LineNumber { get; init; }
@@ -67,7 +70,7 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
         }
     }
 
-    private static string[] HttpMethods(IInvocationOperation operation)
+    private static string[]? HttpMethods(IInvocationOperation operation)
     {
         return operation.TargetMethod.Name switch
         {
@@ -76,12 +79,13 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
             "MapPut" => ["PUT"],
             "MapPatch" => ["PATCH"],
             "MapDelete" => ["DELETE"],
-            "MapMethods" => [.. operation.Arguments.Single(argument => argument.Parameter!.Name == MethodsParameter)
-                .Value.DescendantsAndSelf()
+            "MapMethods" => operation.Arguments.SingleOrDefault(argument => argument.Parameter!.Name == MethodsParameter)
+                ?.Value.DescendantsAndSelf()
                 .Where(candidate => candidate.ConstantValue.HasValue)
                 .Select(candidate => candidate.ConstantValue.Value)
                 .OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase)],
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
             _ => []
         };
     }

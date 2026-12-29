@@ -36,7 +36,7 @@ internal static class QueryValidators
                 yield break;
             }
 
-            expected = validator!;
+            expected = validator;
         }
 
         var contract = typeof(IValidator<>).MakeGenericType(query);
