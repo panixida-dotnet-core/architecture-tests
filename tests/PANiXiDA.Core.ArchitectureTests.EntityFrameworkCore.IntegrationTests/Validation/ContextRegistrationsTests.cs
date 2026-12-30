@@ -34,12 +34,14 @@ public sealed class ContextRegistrationsTests
         suite.ValidateDatabaseContexts();
     }
 
-    [Fact(DisplayName = "No database contexts is a failed discovery")]
-    public void ValidateDatabaseContexts_WithoutAnyContexts_Fails()
+    [Fact(DisplayName = "Modules without contexts need no EF services")]
+    public void ValidateDatabaseContexts_WithoutAnyContexts_SkipsServiceDiscovery()
     {
         var module = Shop.Module with { Infrastructure = typeof(string).Assembly };
 
-        Should.Throw<InvalidOperationException>(() =>
-            new EntityFrameworkSuite([module], new EntityFrameworkOptions()).ValidateDatabaseContexts()).Message.ShouldContain("No database contexts");
+        var suite = new EntityFrameworkSuite([module], new EntityFrameworkOptions());
+
+        suite.ValidateDatabaseContexts();
+        suite.ValidateReadDatabaseSchema();
     }
 }

@@ -18,7 +18,16 @@ public sealed class MappingInventoryTests
                 }
             }
             """;
-        var module = repository.AddModule(declarations);
+        const string generated = """
+            namespace MODULE.Presentation.Features
+            {
+                internal sealed class GeneratedRead : IEndpoint<Group>
+                {
+                    public void Map(EndpointMapBuilder builder) => builder.MapGet();
+                }
+            }
+            """;
+        var module = repository.AddModule(declarations + Environment.NewLine + generated);
         var project = module + ".Presentation.csproj";
         var source = Path.Combine(repository.Root, "src");
         var solution = Path.Combine(repository.Root, "Store.slnx");
@@ -32,6 +41,9 @@ public sealed class MappingInventoryTests
         File.WriteAllText(Path.Combine(source, "Contracts.cs"), HttpRepository.Contracts);
         var endpoint = "using PANiXiDA.Core.Presentation.Http.Endpoints;" + Environment.NewLine
             + declarations.Replace("MODULE", module, StringComparison.Ordinal);
+        var generatedDirectory = Directory.CreateDirectory(Path.Combine(source, "Generated"));
+        File.WriteAllText(Path.Combine(generatedDirectory.FullName, "Read.cs"),
+            "using PANiXiDA.Core.Presentation.Http.Endpoints;" + Environment.NewLine + generated.Replace("MODULE", module, StringComparison.Ordinal));
         File.WriteAllText(Path.Combine(source, "Endpoint.cs"), endpoint);
         File.WriteAllText(Path.Combine(source, "Excluded.cs"), endpoint);
         var suite = PresentationHttpSuite.Discover(repository.Root);
@@ -40,6 +52,61 @@ public sealed class MappingInventoryTests
         File.Delete(solution);
         await suite.ValidateEndpointRoutesAsync();
         await suite.ValidateGroupAuthorizationAsync();
+        await suite.ValidateHttpPipelineAsync();
+    }
+
+    [Fact(DisplayName = "Only the Host project may configure the Core HTTP pipeline even when no endpoints exist")]
+    public async Task ValidateHttpPipelineAsync_WithRegistrationOutsideHost_ReportsCompiledCalls()
+    {
+        using var repository = new HttpRepository();
+        var module = repository.AddModule(string.Empty, aggregate: false);
+        var source = Path.Combine(repository.Root, "src");
+        const string host = "Store.Host.csproj";
+        var application = module + ".Application.csproj";
+        File.WriteAllText(Path.Combine(repository.Root, "Store.slnx"), $"""
+            <Solution>
+              <Project Path="src/{host}" />
+              <Project Path="src/{application}" />
+            </Solution>
+            """);
+        AddProject(host, "Host.cs");
+        AddProject(application, "Registration.cs");
+
+        var suite = PresentationHttpSuite.Discover(repository.Root);
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(suite.ValidateHttpPipelineAsync);
+        error.Message.ShouldContain("Registration.cs");
+        error.Message.ShouldContain("AddHttp must be called from Host");
+        error.Message.ShouldContain("UseHttp must be called from Host");
+        error.Message.ShouldNotContain("Host.cs");
+        await suite.ValidateEndpointRoutesAsync();
+
+        void AddProject(string project, string file)
+        {
+            File.WriteAllText(Path.Combine(source, project), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <AssemblyName>PANiXiDA.Core.Presentation.Http</AssemblyName>
+                    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+                  </PropertyGroup>
+                  <ItemGroup><Compile Include="{file}" /></ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(source, file), """
+                namespace PANiXiDA.Core.Presentation.Http.DependencyInjection;
+                public static class ServiceCollectionExtensions
+                {
+                    public static void AddHttp() { }
+                    public static void UseHttp() { }
+                    public static void Configure()
+                    {
+                        AddHttp();
+                        UseHttp();
+                    }
+                }
+                """);
+        }
     }
 
     [Fact(DisplayName = "Missing or ambiguous root solutions fail mapping discovery")]

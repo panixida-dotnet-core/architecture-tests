@@ -17,7 +17,8 @@ internal sealed record MappingSource(string Endpoint, int Position, string[]? Ht
     internal int LineNumber { get; init; }
     internal string[] Authorization { get; init; } = [];
 
-    internal static MappingSource[] Read(SemanticModel? model, Dictionary<string, string[]> groups, string relativePath = "")
+    internal static MappingSource[] Read(SemanticModel? model, Dictionary<string, string[]> groups, string relativePath = "",
+        HashSet<string>? declarations = null)
     {
         if (model is null)
         {
@@ -37,7 +38,9 @@ internal sealed record MappingSource(string Endpoint, int Position, string[]? Ht
 
             if (Implements(symbol, HttpContracts.Endpoint))
             {
-                mappings.AddRange(Invocations(model, declaration, symbol.ToDisplayString(), relativePath));
+                var endpoint = symbol.ToDisplayString();
+                declarations?.Add(endpoint);
+                mappings.AddRange(Invocations(model, declaration, endpoint, relativePath));
             }
         }
 

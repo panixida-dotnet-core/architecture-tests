@@ -13,7 +13,7 @@ internal sealed class SampleRepository : IDisposable
     private readonly string _product;
     private readonly string _modules;
 
-    internal SampleRepository(string product, bool template = false)
+    internal SampleRepository(string product, bool template = false, bool singleModule = false)
     {
         _product = product;
         _modules = template ? "Module" : "Modules";
@@ -32,7 +32,11 @@ internal sealed class SampleRepository : IDisposable
         AddModule(FirstModule, template);
         if (!template)
         {
-            AddModule(SecondModule, false);
+            if (!singleModule)
+            {
+                AddModule(SecondModule, false);
+            }
+
             CreateProject(_root.CreateSubdirectory($"src/{product}.Common").FullName, $"{product}.Common");
         }
 

@@ -1,57 +1,76 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
+using PANiXiDA.Core.ArchitectureTests.Discovery;
+using PANiXiDA.Core.ArchitectureTests.Presentation.Http.Validation;
 using PANiXiDA.Core.ArchitectureTests.Profiles;
 
 namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.Discovery;
 
-internal static class MappingInventory
+internal sealed record MappingInventory(Lazy<BoundMapping[]> Mappings, string[] PipelineViolations)
 {
-    private const string SolutionPattern = "*.slnx";
     private const string PresentationSuffix = "." + nameof(Layer.Presentation);
     private static readonly char[] PathSeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
     private static readonly string[] ExcludedDirectories = ["bin", "obj", "Generated", "Migrations"];
 
-    internal static async Task<BoundMapping[]> DiscoverAsync(string source, PresentationModule[] modules)
+    internal static async Task<MappingInventory> DiscoverAsync(string source, PresentationModule[] modules, IEnumerable<string> projects)
     {
         var root = Directory.GetParent(source)!.FullName;
-        var path = Directory.EnumerateFiles(root, SolutionPattern).Single();
+        var path = SolutionProjects.Find(root) ?? throw new InvalidOperationException($"No solution found in '{root}'.");
         using var workspace = MSBuildWorkspace.Create();
         var solution = await workspace.OpenSolutionAsync(path).ConfigureAwait(false);
         var mappings = new List<MappingSource>();
+        var declarations = new HashSet<string>(StringComparer.Ordinal);
         var groups = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        foreach (var document in Documents(solution, source))
+        var violations = new List<string>();
+        foreach (var document in Documents(solution, projects))
         {
             var model = await document.GetSemanticModelAsync().ConfigureAwait(false);
-            mappings.AddRange(MappingSource.Read(model, groups, Path.GetRelativePath(root, document.FilePath!)));
+            var relativePath = Path.GetRelativePath(root, document.FilePath!);
+            violations.AddRange(HttpPipeline.Violations(model, relativePath));
+            if (IsMappingDocument(document, source))
+            {
+                mappings.AddRange(MappingSource.Read(model, groups, relativePath, declarations));
+            }
         }
 
-        return Bind(mappings, modules, groups);
+        return new MappingInventory(new Lazy<BoundMapping[]>(() => Bind(mappings, modules, groups, declarations)), [.. violations]);
     }
 
-    internal static BoundMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules, Dictionary<string, string[]> groups)
+    internal static BoundMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules,
+        Dictionary<string, string[]> groups, IEnumerable<string> declarations)
     {
         var endpoints = modules.SelectMany(module => module.Endpoints).ToDictionary(type => type.FullName!, StringComparer.Ordinal);
-        return [.. mappings.OrderBy(mapping => mapping.Endpoint, StringComparer.Ordinal)
+        var bound = mappings.OrderBy(mapping => mapping.Endpoint, StringComparer.Ordinal)
             .ThenBy(mapping => mapping.Position)
-            .Select(mapping => BoundMapping.Bind(mapping, endpoints[mapping.Endpoint], groups))];
+            .Select(mapping => BoundMapping.Bind(mapping, endpoints[mapping.Endpoint], groups)).ToArray();
+        var missing = declarations.Intersect(endpoints.Keys, StringComparer.Ordinal)
+            .Except(bound.Select(mapping => mapping.Source.Endpoint), StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0)
+        {
+            throw new InvalidOperationException($"Missing endpoint mappings for {string.Join(", ", missing)}.");
+        }
+
+        return bound;
     }
 
-    internal static IEnumerable<Document> Documents(Solution solution, string source)
+    internal static IEnumerable<Document> Documents(Solution solution, IEnumerable<string> projects)
     {
-        var prefix = source + Path.DirectorySeparatorChar;
+        var paths = projects.ToHashSet<string?>(StringComparer.OrdinalIgnoreCase);
         return solution.Projects
-            .Where(project => IsSource(project.FilePath, prefix)
-                && Path.GetExtension(project.AssemblyName) == PresentationSuffix)
+            .Where(project => paths.Contains(project.FilePath))
             .OrderBy(project => project.FilePath, StringComparer.Ordinal)
             .SelectMany(project => project.Documents
-                .Where(document => IsSource(document.FilePath, prefix)
-                    && !document.FilePath!.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries)
-                        .Any(part => ExcludedDirectories.Contains(part, StringComparer.OrdinalIgnoreCase)))
+                .Where(document => document.FilePath != null)
                 .OrderBy(document => document.FilePath, StringComparer.Ordinal));
     }
 
-    private static bool IsSource(string? path, string prefix)
+    internal static bool IsMappingDocument(Document document, string source)
     {
-        return path is not null && Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        return Path.GetExtension(document.Project.AssemblyName) == PresentationSuffix
+            && document.FilePath is { } path
+            && Path.GetFullPath(path).StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !Path.GetRelativePath(source, path).Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries)
+                .Any(part => ExcludedDirectories.Contains(part, StringComparer.OrdinalIgnoreCase));
     }
 }

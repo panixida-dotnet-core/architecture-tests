@@ -55,16 +55,16 @@ public sealed class DomainSuiteTests
             .ShouldContain("Invoice.Pay: expected 2 test method(s) starting with 'Pay_Should_', found 1");
     }
 
-    [Fact(DisplayName = "Both rules fail if no complete module supplies a concrete domain type")]
-    public void Discover_WithoutCompleteModules_FailsBothChecks()
+    [Fact(DisplayName = "Domain checks apply only to concrete types in complete modules")]
+    public void Discover_WithoutCompleteModules_RequiresNoTests()
     {
         using var repository = new DomainRepository();
         repository.RemoveLayer("Contracts");
 
         var suite = DomainSuite.Discover(repository.Tests);
 
-        Should.Throw<InvalidOperationException>(suite.ValidateTestFiles).Message.ShouldContain("No concrete domain types");
-        Should.Throw<InvalidOperationException>(suite.ValidateTestMethods).Message.ShouldContain("No concrete domain types");
+        suite.ValidateTestFiles();
+        suite.ValidateTestMethods();
     }
 
     [Fact(DisplayName = "Template modules participate without a Contracts layer")]

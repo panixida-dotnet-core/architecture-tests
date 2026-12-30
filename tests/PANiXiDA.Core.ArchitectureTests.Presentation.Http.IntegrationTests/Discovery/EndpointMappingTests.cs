@@ -29,7 +29,7 @@ public sealed class EndpointMappingTests
         var assembly = System.Reflection.Assembly.Load(module + ".Presentation");
         var presentation = new PresentationModule(assembly.GetName().Name!, [], []) { Endpoints = [assembly.GetType(endpoint)!] };
 
-        var mappings = MappingInventory.Bind(sources, [presentation], []).Select(EndpointMapping.Create).ToArray();
+        var mappings = MappingInventory.Bind(sources, [presentation], [], [endpoint]).Select(EndpointMapping.Create).ToArray();
 
         mappings.Select(mapping => mapping.Name).ShouldBe(["List", "Post"]);
         mappings.ShouldAllBe(mapping => mapping.Route == "/Orders/{id}" && mapping.Version == "2.0");

@@ -1,6 +1,6 @@
 namespace PANiXiDA.Core.ArchitectureTests.TestConventions.Validation;
 
-internal sealed class TestGroup(string description, Func<IEnumerable<TestTarget>> discover)
+internal sealed class TestGroup(Func<IEnumerable<TestTarget>> discover)
 {
     private readonly Lazy<TestTarget[]> _targets = new(() => [.. discover().OrderBy(target => target.Type.FullName, StringComparer.Ordinal)]);
 
@@ -15,13 +15,8 @@ internal sealed class TestGroup(string description, Func<IEnumerable<TestTarget>
         Validate(_targets.Value.SelectMany(target => target.MissingMethods()));
     }
 
-    private void Validate(IEnumerable<string> violations)
+    private static void Validate(IEnumerable<string> violations)
     {
-        if (_targets.Value.Length == 0)
-        {
-            throw new InvalidOperationException($"No {description} discovered in production modules.");
-        }
-
         var missing = violations.ToArray();
         if (missing.Length > 0)
         {

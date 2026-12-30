@@ -17,7 +17,6 @@ public sealed class ArchitectureProfileTests
 
             profile.RequiredLayers.ShouldBe([Layer.Domain, Layer.Application, Layer.Infrastructure, Layer.Presentation]);
             profile.RequiresCommon.ShouldBeFalse();
-            profile.MinimumModules.ShouldBe(1);
             profile.ConfigurationNamespace.ShouldBeNull();
         }
         finally
@@ -44,7 +43,6 @@ public sealed class ArchitectureProfileTests
 
             profile.RequiredLayers.ShouldContain(Layer.Contracts);
             profile.RequiresCommon.ShouldBeTrue();
-            profile.MinimumModules.ShouldBe(2);
             profile.ConfigurationNamespace.ShouldBe("Configurations.Modules");
         }
         finally

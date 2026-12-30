@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.Loader;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests;
@@ -19,7 +20,7 @@ public sealed class EntityFrameworkSuiteTests
             {
                 var name = $"{prefix}.{layer}";
                 File.WriteAllText(Path.Combine(source.FullName, name + ".csproj"), "<Project />");
-                LoadAssembly(directory.FullName, name);
+                LoadAssembly(directory.FullName, name, layer == "Infrastructure");
             }
 
             var discovered = new List<string?>();
@@ -45,10 +46,15 @@ public sealed class EntityFrameworkSuiteTests
         }
     }
 
-    private static void LoadAssembly(string directory, string name)
+    private static void LoadAssembly(string directory, string name, bool includeContext)
     {
         var assembly = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
-        assembly.DefineDynamicModule(name);
+        var module = assembly.DefineDynamicModule(name);
+        if (includeContext)
+        {
+            module.DefineType("CatalogContext", TypeAttributes.Public, typeof(DbContext)).CreateType();
+        }
+
         var path = Path.Combine(directory, name + ".dll");
         assembly.Save(path);
         using var stream = File.OpenRead(path);

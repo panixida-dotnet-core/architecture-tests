@@ -29,20 +29,20 @@ public sealed class DependencyInjectionSuite
         IEnumerable<AbstractionRegistration> Registrations(RuntimeModule module)
         {
             var infrastructure = module.Load(Layer.Infrastructure);
+            var implementations = RuntimeModule.Implementations(infrastructure, module.Load(Layer.Domain), module.Load(Layer.Application)).ToArray();
+            if (implementations.Length == 0)
+            {
+                return [];
+            }
+
             var services = configured.CreateServices(infrastructure, configured.Configuration);
-            return RuntimeModule.Implementations(infrastructure, module.Load(Layer.Domain), module.Load(Layer.Application))
-                .SelectMany(pair => pair.Contracts.Select(contract => new AbstractionRegistration(contract, pair.Implementation, services)));
+            return implementations.SelectMany(pair => pair.Contracts.Select(contract => new AbstractionRegistration(contract, pair.Implementation, services)));
         }
     }
 
     /// <summary>Requires each implementation to be registered as its contract by type or instance.</summary>
     public void ValidateRegistrations()
     {
-        if (_registrations.Length == 0)
-        {
-            throw new InvalidOperationException("No Infrastructure implementations of Domain or Application interfaces discovered.");
-        }
-
         var missing = _registrations.Where(entry => !entry.IsRegistered)
             .OrderBy(entry => entry.Contract.FullName, StringComparer.Ordinal)
             .ThenBy(entry => entry.Implementation.FullName, StringComparer.Ordinal)

@@ -31,8 +31,8 @@ public sealed class DomainModules
     /// <summary>Reads one snapshot of the expected unit test files for complete modules.</summary>
     public DomainSuite ReadTests()
     {
-        var files = TestSources.Files(_repository);
-        return new DomainSuite([.. DomainTypes.Discover(_catalog).Select(type => DomainTest.Read(type, _repository, files))]);
+        var files = new Lazy<HashSet<string>>(() => TestSources.Files(_repository));
+        return new DomainSuite([.. DomainTypes.Discover(_catalog).Select(type => DomainTest.Read(type, _repository, files.Value))]);
     }
 
     /// <summary>Checks local identifier types and external owner names across all Domain assemblies.</summary>

@@ -28,14 +28,13 @@ public sealed class ModuleRulesTests
         error.Message.ShouldContain(solution);
     }
 
-    [Fact(DisplayName = "Modular requires two modules for isolation and never downgrades missing Contracts")]
+    [Fact(DisplayName = "One module skips isolation without relaxing the Contracts requirement")]
     public void Validate_WithOneModule_UsesProfileRequirements()
     {
         using var repository = new SampleRepository("Incomplete", template: true);
         var suite = ArchitectureSuite.Discover(repository.Tests, repository.Output, profile: "Modular");
 
-        Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ModuleIsolation))
-            .Message.ShouldContain("At least 2");
+        suite.Validate(ArchitectureRule.ModuleIsolation).ShouldBeFalse();
         Should.Throw<InvalidOperationException>(() => suite.Validate(ArchitectureRule.ContractsReferences))
             .Message.ShouldContain("Incomplete.Orders.Contracts");
     }

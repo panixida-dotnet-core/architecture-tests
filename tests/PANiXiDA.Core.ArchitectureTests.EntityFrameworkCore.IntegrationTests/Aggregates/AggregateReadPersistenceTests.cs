@@ -28,13 +28,15 @@ public sealed class AggregateReadPersistenceTests
         AggregateReadPersistence.Check(module, new EntityFrameworkOptions()).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "Discovery rejects a solution with no aggregate roots")]
-    public void ValidateAggregateReadPersistence_WithoutAggregates_Fails()
+    [Fact(DisplayName = "Aggregate checks do not resolve services for modules without aggregate roots")]
+    public void ValidateAggregatePersistence_WithoutAggregates_SkipsServiceDiscovery()
     {
         var empty = Shop.Module with { Domain = typeof(string).Assembly };
         var suite = new EntityFrameworkSuite([empty], new EntityFrameworkOptions());
 
-        Should.Throw<InvalidOperationException>(suite.ValidateAggregateReadPersistence).Message.ShouldContain("No aggregate roots");
+        suite.ValidateAggregateReadPersistence();
+        suite.ValidateAggregateRepositories();
+        suite.ValidateAggregateConfigurations();
     }
 
     [Fact(DisplayName = "The read context must match the module name and namespace")]

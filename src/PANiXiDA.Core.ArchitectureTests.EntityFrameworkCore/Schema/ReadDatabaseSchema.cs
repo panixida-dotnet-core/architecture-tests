@@ -9,6 +9,11 @@ internal static class ReadDatabaseSchema
     internal static IEnumerable<string> Check(PersistenceModule module, EntityFrameworkOptions options)
     {
         var contexts = PersistenceTypes.Contexts(module);
+        if (contexts.Length == 0)
+        {
+            yield break;
+        }
+
         using var provider = options.CreateServices(module.Infrastructure, options.Configuration).BuildServiceProvider();
         using var scope = provider.CreateScope();
         var writeTables = contexts.Where(PersistenceTypes.IsWriteContext)

@@ -73,6 +73,22 @@ public sealed class MappingSourceTests
         MappingSource.Read(null, []).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Endpoint declarations are collected even when a mapping is missing")]
+    public void Read_WithUnmappedEndpoint_RecordsItsDeclaration()
+    {
+        var model = Compile("""
+            class Orders : IEndpoint { }
+            class Unrelated { }
+            """);
+        var declarations = new HashSet<string>(StringComparer.Ordinal);
+
+        var mappings = MappingSource.Read(model, [], declarations: declarations);
+
+        mappings.ShouldBeEmpty();
+        declarations.ShouldContain("Orders");
+        declarations.ShouldNotContain("Unrelated");
+    }
+
     [Fact(DisplayName = "Authorization discovery remains independent of the MapMethods parameter signature")]
     public void Read_WithCustomMapMethods_LeavesMethodValidationToRouteDiscovery()
     {
@@ -132,7 +148,7 @@ public sealed class MappingSourceTests
         sources.Select(mapping => mapping.Endpoint).ShouldBe(["Parent", "Container.Child"]);
         foreach (var source in sources)
         {
-            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [])).Message.ShouldContain(source.Endpoint);
+            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [], [])).Message.ShouldContain(source.Endpoint);
         }
     }
 

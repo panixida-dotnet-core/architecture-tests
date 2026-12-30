@@ -47,10 +47,10 @@ public sealed class PresentationHttpSuiteTests
     public void ValidateEndpointGroups_WithoutContracts_OnlyIncludesTemplateModules()
     {
         using var repository = new HttpRepository();
-        repository.AddModule(Group, contracts: false);
+        repository.AddModule(string.Empty, contracts: false);
 
-        PresentationHttpSuite.Discover(repository.Root, profile: "Template").ValidateEndpointGroups();
         Should.Throw<InvalidOperationException>(() =>
-            PresentationHttpSuite.Discover(repository.Root, profile: "Modular").ValidateEndpointGroups()).Message.ShouldContain("No aggregate roots");
+            PresentationHttpSuite.Discover(repository.Root, profile: "Template").ValidateEndpointGroups()).Message.ShouldContain("found 0");
+        PresentationHttpSuite.Discover(repository.Root, profile: "Modular").ValidateEndpointGroups();
     }
 }

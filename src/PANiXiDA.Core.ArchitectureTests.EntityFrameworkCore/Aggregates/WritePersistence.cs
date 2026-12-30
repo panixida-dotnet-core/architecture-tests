@@ -16,6 +16,12 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
 
     internal static IEnumerable<WritePersistence> Discover(PersistenceModule module, EntityFrameworkOptions options)
     {
+        var aggregates = module.Aggregates;
+        if (aggregates.Length == 0)
+        {
+            yield break;
+        }
+
         var services = options.CreateServices(module.Infrastructure, options.Configuration);
         var contexts = PersistenceTypes.Contexts(module).Where(PersistenceTypes.IsWriteContext).ToArray();
         using var provider = services.BuildServiceProvider();
@@ -27,7 +33,7 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
         var inline = new Lazy<HashSet<string>>(() => InlineConfigurations.Find(module.ProjectDirectory, contexts));
         var candidates = module.Infrastructure.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false })
             .ToLookup(type => type.Namespace, StringComparer.Ordinal);
-        foreach (var aggregate in module.Aggregates)
+        foreach (var aggregate in aggregates)
         {
             var writeRoot = $"{module.FeatureRoot(PersistenceModule.FeatureName(aggregate))}.{WriteNamespace}";
             var alternate = options.AlternateInlineEntityName(aggregate);

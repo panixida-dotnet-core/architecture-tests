@@ -7,7 +7,7 @@ Run reusable architecture checks alongside your application tests with `dotnet t
 | `PANiXiDA.Core.ArchitectureTests` | 15 checks for module structure and dependencies. No EF Core or database provider dependency. |
 | `PANiXiDA.Core.ArchitectureTests.Application` | Two cases checking child validators for pagination and sorting on queries. |
 | `PANiXiDA.Core.ArchitectureTests.Domain` | Three checks for identifier ownership and unit test files that mirror domain types and methods. |
-| `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | Four checks for aggregate endpoint groups, mapping uniqueness and repeated group authorization. |
+| `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | Five checks for aggregate endpoint groups, mapping uniqueness, repeated group authorization and HTTP setup in Host. |
 | `PANiXiDA.Core.ArchitectureTests.TestConventions` | Six source checks for unit, integration and functional tests in application modules. |
 | `PANiXiDA.Core.ArchitectureTests.DependencyInjection` | One runtime check for module registrations without any EF Core dependency. |
 | `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Six checks including nonempty default sorting for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
@@ -66,7 +66,7 @@ The extension resolves Core.Domain markers from the application's runtime assemb
 
 The ownership check scans every production Domain assembly, including those in incomplete modules. A concrete entity derived from `Entity<TId>` owns that exact identifier type. Otherwise `CustomerId` needs an entity named `Customer` in another Domain assembly. The check accepts modules without identifiers.
 
-The two source checks use complete modules from the selected profile. A type named `Shop.Sales.Domain.Orders.Order` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Domain/Orders/OrderTests.cs`. The extension reads physical C# sources, including uncompiled files, and skips `bin` and `obj`. Both checks require at least one concrete domain type across the discovered modules.
+The two source checks use complete modules from the selected profile. A type named `Shop.Sales.Domain.Orders.Order` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Domain/Orders/OrderTests.cs`. The extension reads physical C# sources, including uncompiled files, and skips `bin` and `obj`.
 
 A missing file fails the file check. In existing files, each Fact or Theory method counts once. Two overloads of `Pay` require at least two test method names starting with `Pay_Should_` in the matching file. These counts do not establish whether the tests execute each overload.
 
@@ -78,9 +78,11 @@ For applications that expose aggregate roots through HTTP endpoint groups, add t
 <PackageReference Include="PANiXiDA.Core.ArchitectureTests.Presentation.Http" PrivateAssets="all" />
 ```
 
-The extension loads the application's Domain and Presentation assemblies for complete modules and requires at least one concrete aggregate across them. For `Shop.Sales.Domain.Orders.Order`, it expects exactly one concrete `IEndpointGroup` with the full name `Shop.Sales.Presentation.Features.Orders.OrdersEndpoints`. It pluralizes singular aggregate names with Humanizer and reads compiled type names independently of source paths. Applications without this HTTP convention can omit the package. Functional test file checks remain in `.TestConventions`.
+The extension loads the application's Domain and Presentation assemblies for complete modules. For `Shop.Sales.Domain.Orders.Order`, it expects exactly one concrete `IEndpointGroup` with the full name `Shop.Sales.Presentation.Features.Orders.OrdersEndpoints`. It pluralizes singular aggregate names with Humanizer and reads compiled type names independently of source paths. Applications without this HTTP convention can omit the package. Functional test file checks remain in `.TestConventions`.
 
-The three mapping checks share one Roslyn snapshot of the single root `.slnx` solution. Restore and build the solution before running them. They inspect compiled source documents in `.Presentation` projects under `src/`, excluding `bin`, `obj`, `Generated` and `Migrations`. The checks require at least one mapping. Endpoint and group types need parameterless constructors so their metadata can be read without starting a web host.
+The mapping and HTTP setup checks share a Roslyn snapshot of the root solution (`.slnx` or `.sln`). Restore and build the solution before running them. Mapping checks inspect compiled source documents in `.Presentation` projects under `src/`, excluding `bin`, `obj`, `Generated` and `Migrations`. Each concrete endpoint declared in these documents needs a mapping. Endpoint and group types need parameterless constructors so their metadata can be read without starting a web host.
+
+Calls to Core HTTP `AddHttp` and `UseHttp` belong in Host. The setup check resolves method symbols in all compiled production documents, including linked files, so unrelated methods with these names are allowed.
 
 An endpoint name is unique across the application, including all API versions. Names are case-sensitive. A constant `WithName` on a mapping statement overrides the endpoint's `Name`. Route keys compare the group API version, each HTTP method and the combined group and endpoint path without regard to case. Empty path segments are ignored. For `MapMethods`, the check uses the distinct constant strings in the methods argument.
 
@@ -100,7 +102,7 @@ Add the following direct reference to check the test files for handlers, validat
 
 For example, `Shop.Sales.Application.Orders.PlaceHandler` maps to `tests/Modules/Sales/Shop.Sales.UnitTests/Application/Orders/PlaceHandlerTests.cs`. Application unit files need a Fact or Theory. Infrastructure and Presentation mirror their namespaces under `.IntegrationTests/Infrastructure` and `.FunctionalTests/Presentation`. These file checks only require the expected paths to exist.
 
-The method checks count names in existing files against the contract, including inherited overloads. Integration tests follow the original signature convention with unqualified Fact or Theory attributes on public void, Task or ValueTask methods. No test methods are executed by these checks. Each group needs at least one matching production type across the modules.
+The method checks count names in existing files against the contract, including inherited overloads. Integration tests follow the original signature convention with unqualified Fact or Theory attributes on public void, Task or ValueTask methods. No test methods are executed by these checks.
 
 ### Dependency injection
 
@@ -116,7 +118,7 @@ The generated `DependencyInjectionChecks` class accepts a partial `Configure(Dep
 
 ### Entity Framework Core
 
-For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below register 21 cases. Add the other five extensions for 37 cases in total.
+For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below register 21 cases. Add the other five extensions for 38 cases in total.
 
 ```xml
 <ItemGroup>
@@ -200,12 +202,14 @@ When the repository root contains a solution, the completeness check uses `dotne
 
 | Profile | Automatic selection | Required projects |
 | --- | --- | --- |
-| `Modular` | Default, including repositories with `src/Modules/` | One Host and its sibling Common. At least two modules for isolation, each with Contracts, Domain, Application, Infrastructure, and Presentation. |
+| `Modular` | Default, including repositories with `src/Modules/` | One Host and its sibling Common. One or more modules, each with Contracts, Domain, Application, Infrastructure, and Presentation. |
 | `Template` | `src/Module/` exists and `src/Modules/` is absent | One Host and at least one module with Domain, Application, Infrastructure, and Presentation. |
+
+Both profiles skip module isolation until there are two modules. Feature checks apply to the types present in the application. An empty module needs no sample aggregates, database contexts, handlers, validators, repositories or endpoints.
 
 In `Modular`, each module needs a Host configuration. For `Shop.Orders`, the package checks both the compiled type `Shop.Host.Configurations.Modules.OrdersModuleConfiguration` and the file `src/Shop.Host/Configurations/Modules/OrdersModuleConfiguration.cs`.
 
-In `Template`, xUnit skips the five Contracts checks, the two Common checks, and the Host configuration check. It also skips module isolation for a single module. A missing required layer fails the completeness check. For example, deleting `Shop.Orders.Contracts` from a `Modular` application leaves the profile unchanged.
+In `Template`, xUnit skips the five Contracts checks, the two Common checks, and the Host configuration check. A missing required layer fails the completeness check. For example, deleting `Shop.Orders.Contracts` from a `Modular` application leaves the profile unchanged.
 
 ### Build integration
 

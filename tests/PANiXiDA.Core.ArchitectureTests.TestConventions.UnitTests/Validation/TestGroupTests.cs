@@ -4,19 +4,19 @@ namespace PANiXiDA.Core.ArchitectureTests.TestConventions.UnitTests.Validation;
 
 public sealed class TestGroupTests
 {
-    [Fact(DisplayName = "Both checks reject empty discovery")]
-    public void Validate_WithoutTargets_RejectsMissingTypes()
+    [Fact(DisplayName = "Test files and methods are optional without production targets")]
+    public void Validate_WithoutTargets_Passes()
     {
-        var group = new TestGroup("handlers", () => []);
+        var group = new TestGroup(() => []);
 
-        Should.Throw<InvalidOperationException>(() => group.ValidateFiles(true)).Message.ShouldContain("handlers");
-        Should.Throw<InvalidOperationException>(group.ValidateMethods).Message.ShouldContain("handlers");
+        group.ValidateFiles(true);
+        group.ValidateMethods();
     }
 
     [Fact(DisplayName = "Only application unit files require a Fact or Theory for the file check")]
     public void ValidateFiles_WithEmptyFile_AppliesTheSelectedConvention()
     {
-        var group = new TestGroup("types", () => [new TestTarget(typeof(string), [], "EmptyTests.cs", [])]);
+        var group = new TestGroup(() => [new TestTarget(typeof(string), [], "EmptyTests.cs", [])]);
 
         group.ValidateFiles(false);
         Should.Throw<InvalidOperationException>(() => group.ValidateFiles(true)).Message.ShouldContain("EmptyTests.cs");

@@ -7,13 +7,16 @@ internal static class ConventionConsumer
     private const string PresentationPackage = "PANiXiDA.Core.Presentation.Http";
     private const string PresentationVersion = "7.0.8";
 
-    internal static void AddTests(SampleRepository repository)
+    internal static void AddSolution(SampleRepository repository)
     {
         var solution = new XElement("Solution", Directory.EnumerateFiles(Path.Combine(repository.Root, "src"), "*.csproj",
             SearchOption.AllDirectories).Select(path => new XElement("Project",
                 new XAttribute("Path", Path.GetRelativePath(repository.Root, path)))));
         solution.Save(Path.Combine(repository.Root, "Store.slnx"));
+    }
 
+    internal static void AddTests(SampleRepository repository)
+    {
         File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Application"), "Handler.cs"), """
             using PANiXiDA.Core.Application.Messaging.EventBus.Handlers;
             using PANiXiDA.Core.Domain.DomainEvents;

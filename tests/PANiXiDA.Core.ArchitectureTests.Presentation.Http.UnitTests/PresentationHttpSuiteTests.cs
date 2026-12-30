@@ -12,11 +12,11 @@ public sealed class PresentationHttpSuiteTests
         Should.Throw<ArgumentNullException>(() => PresentationHttpSuite.Discover(".", "", null!));
     }
 
-    [Fact(DisplayName = "The endpoint group convention requires an aggregate across all modules")]
-    public void ValidateEndpointGroups_WithoutAggregates_Fails()
+    [Fact(DisplayName = "A module without aggregates requires no endpoint groups")]
+    public void ValidateEndpointGroups_WithoutAggregates_Passes()
     {
-        var suite = new PresentationHttpSuite([new PresentationModule("Store.Directory.Presentation", [], [])], ".");
+        var suite = new PresentationHttpSuite([new PresentationModule("Store.Directory.Presentation", [], [])], ".", []);
 
-        Should.Throw<InvalidOperationException>(suite.ValidateEndpointGroups).Message.ShouldContain("No aggregate roots");
+        suite.ValidateEndpointGroups();
     }
 }

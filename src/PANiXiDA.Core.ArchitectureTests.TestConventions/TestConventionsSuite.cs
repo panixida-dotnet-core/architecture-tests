@@ -18,16 +18,16 @@ public sealed class TestConventionsSuite
     {
         var files = new Lazy<HashSet<string>>(() => TestSources.Files(repository));
         var application = new Lazy<Type[]>(() => [.. modules.SelectMany(module => ProductionTypes.ApplicationClasses(module.Load(Layer.Application)))]);
-        _handlers = new TestGroup("Application handlers", () => application.Value
+        _handlers = new TestGroup(() => application.Value
             .Select(type => (Type: type, Contracts: ProductionTypes.Handlers(type)))
             .Where(pair => pair.Contracts.Length > 0)
             .Select(pair => TestTarget.Unit(pair.Type, pair.Contracts, repository, files.Value)));
-        _validators = new TestGroup("Application validators", () => application.Value.Where(ProductionTypes.IsValidator)
+        _validators = new TestGroup(() => application.Value.Where(ProductionTypes.IsValidator)
             .Select(type => TestTarget.Unit(type, [], repository, files.Value)));
-        _implementations = new TestGroup("Infrastructure implementations of Application interfaces", () => modules
+        _implementations = new TestGroup(() => modules
             .SelectMany(module => RuntimeModule.Implementations(module.Load(Layer.Infrastructure), module.Load(Layer.Application)))
             .Select(pair => TestTarget.Integration(pair.Implementation, pair.Contracts, repository)));
-        _endpoints = new TestGroup("Presentation endpoints", () => modules
+        _endpoints = new TestGroup(() => modules
             .SelectMany(module => ProductionTypes.Endpoints(module.Load(Layer.Presentation)))
             .Select(type => TestTarget.Functional(type, repository)));
     }
