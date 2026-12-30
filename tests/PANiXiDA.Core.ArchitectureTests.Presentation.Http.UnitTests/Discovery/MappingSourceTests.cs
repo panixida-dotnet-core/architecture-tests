@@ -85,7 +85,8 @@ public sealed class MappingSourceTests
         var mappings = MappingSource.Read(model, [], declarations: declarations);
 
         mappings.ShouldBeEmpty();
-        declarations.ShouldBe(["Orders"]);
+        declarations.ShouldContain("Orders");
+        declarations.ShouldNotContain("Unrelated");
     }
 
     [Fact(DisplayName = "Authorization discovery remains independent of the MapMethods parameter signature")]

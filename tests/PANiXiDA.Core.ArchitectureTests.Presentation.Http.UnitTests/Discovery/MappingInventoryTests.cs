@@ -48,7 +48,7 @@ public sealed class MappingInventoryTests
     {
         var module = new PresentationModule("Sales.Presentation", [], []) { Endpoints = [typeof(MappingInventoryTests)] };
 
-        MappingInventory.Bind([], [module], [], []).ShouldBeEmpty();
+        MappingInventory.Bind([], [module], [], ["IInherited"]).ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "A compiled endpoint without a mapping is reported by name")]
