@@ -5,7 +5,7 @@ namespace PANiXiDA.Core.ArchitectureTests.IntegrationTests.Validation;
 
 public sealed class ArchitectureSuiteTests
 {
-    [Fact(DisplayName = "All fourteen checks accept real assemblies using cross-module contracts and generated host references")]
+    [Fact(DisplayName = "All fifteen checks accept real assemblies using cross-module contracts and generated host references")]
     public async Task Validate_WithCompatibleAssemblies_AcceptsEveryRule()
     {
         using var repository = new SampleRepository("Allowed");
@@ -22,7 +22,7 @@ public sealed class ArchitectureSuiteTests
         var suite = repository.Discover();
 
         var rules = Enum.GetValues<ArchitectureRule>();
-        rules.Length.ShouldBe(14);
+        rules.Length.ShouldBe(15);
         foreach (var rule in rules)
         {
             suite.Validate(rule).ShouldBeTrue();

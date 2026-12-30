@@ -100,6 +100,12 @@ public sealed class ArchitectureChecks
         Check(ArchitectureRule.CommonReferences);
     }
 
+    [Fact(DisplayName = "Module APIs should be implemented in owning Presentation when api contracts are declared")]
+    public void ModuleApis_Should_BeImplementedInOwningPresentation_When_ApiContractsAreDeclared()
+    {
+        Check(ArchitectureRule.ModuleApiImplementations);
+    }
+
     private static string Setting(string name)
     {
         return typeof(ArchitectureChecks).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

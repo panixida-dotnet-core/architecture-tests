@@ -4,7 +4,7 @@ Run reusable architecture checks alongside your application tests with `dotnet t
 
 | Package | Scope |
 | --- | --- |
-| `PANiXiDA.Core.ArchitectureTests` | 14 checks for module structure and dependencies. No EF Core or database provider dependency. |
+| `PANiXiDA.Core.ArchitectureTests` | 15 checks for module structure and dependencies. No EF Core or database provider dependency. |
 | `PANiXiDA.Core.ArchitectureTests.Application` | Two cases checking child validators for pagination and sorting on queries. |
 | `PANiXiDA.Core.ArchitectureTests.Domain` | Three checks for identifier ownership and unit test files that mirror domain types and methods. |
 | `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | Four checks for aggregate endpoint groups, mapping uniqueness and repeated group authorization. |
@@ -116,7 +116,7 @@ The generated `DependencyInjectionChecks` class accepts a partial `Configure(Dep
 
 ### Entity Framework Core
 
-For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below register 20 cases. Add the other five extensions for 36 cases in total.
+For applications using Core EF persistence, add the extension to the same test project. Pin all architecture packages to the same release in `Directory.Packages.props`. The two direct references below register 21 cases. Add the other five extensions for 37 cases in total.
 
 ```xml
 <ItemGroup>
@@ -158,6 +158,8 @@ For write entities whose CLR names differ from the aggregate names, set `options
 Projects in a module share a name prefix. For example, `Shop.Sales.Domain` and `Shop.Sales.Application` belong to `Shop.Sales`. Any layer required by the selected profile can identify a module.
 
 For a `Sales` module with an `Order` aggregate, the extension expects `SalesReadDbContext` in `Infrastructure.Persistence.Core`, `IOrdersReadRepository` in `Application.Orders.Abstractions`, and `OrdersReadRepository` plus `DbModels.OrderReadDbModel` under `Infrastructure.Persistence.Features.Orders.Read`. Feature names use English pluralization. Read contexts derive from `ReadDbContext<>`. Write context names end in `WriteDbContext`. The extension compares the mapped tables within each module using their schema, store names, provider CLR types and nullability.
+
+Each top-level public interface whose name ends in `Api` in a module's Contracts assembly must have exactly one concrete class implementing it across all production layers. That class belongs in the same module's Presentation assembly. Modules can omit API contracts.
 
 ArchUnitNET checks compiled types. The package verifies assembly references before reporting a violation because generated types can share a name across assemblies. The isolation check also uses these references to detect dependencies on another module's internal layers.
 
@@ -216,7 +218,7 @@ When the repository root contains a solution, the completeness check uses `dotne
 
 In `Modular`, each module needs a Host configuration. For `Shop.Orders`, the package checks both the compiled type `Shop.Host.Configurations.Modules.OrdersModuleConfiguration` and the file `src/Shop.Host/Configurations/Modules/OrdersModuleConfiguration.cs`.
 
-In `Template`, xUnit skips the four Contracts checks, the two Common checks, and the Host configuration check. It also skips module isolation for a single module. A missing required layer fails the completeness check. For example, deleting `Shop.Orders.Contracts` from a `Modular` application leaves the profile unchanged.
+In `Template`, xUnit skips the five Contracts checks, the two Common checks, and the Host configuration check. It also skips module isolation for a single module. A missing required layer fails the completeness check. For example, deleting `Shop.Orders.Contracts` from a `Modular` application leaves the profile unchanged.
 
 ### Build integration
 
