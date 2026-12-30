@@ -149,7 +149,7 @@ public sealed class ArchitectureChecksTests
         skipped.Length.ShouldBe(starter ? 1 : 0);
         if (starter)
         {
-            skipped.Single().Attribute("testName")!.Value.ShouldContain("ModuleLayers_Should_NotDependOnOtherModuleInternals");
+            skipped.Single().Attribute("testName")!.Value.ShouldBe("Module layers should not depend on other module internals when validated");
         }
 
         results.Except(skipped).ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
