@@ -59,7 +59,7 @@ internal sealed record ArchitectureProfile(
         {
             ArchitectureRule.ContractsDependencies or ArchitectureRule.ContractsConsumers
                 or ArchitectureRule.ContractsReferences or ArchitectureRule.ContractsReferenceConsumers
-                => RequiredLayers.Contains(Layer.Contracts),
+                or ArchitectureRule.ModuleApiImplementations => RequiredLayers.Contains(Layer.Contracts),
             ArchitectureRule.CommonDependencies or ArchitectureRule.CommonReferences => RequiresCommon,
             ArchitectureRule.HostConfigurations => ConfigurationNamespace != null,
             ArchitectureRule.ModuleIsolation => MinimumModules > 1 || moduleCount > 1,

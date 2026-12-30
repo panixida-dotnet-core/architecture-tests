@@ -19,11 +19,14 @@ public sealed class ArchitectureChecksTests
     private const string PackageVersions = "Directory.Packages.props";
     private const string NuGetSource = "https://api.nuget.org/v3/index.json";
 
-    [Fact(DisplayName = "A real package reference registers fourteen checks once without project references or a solution")]
+    [Fact(DisplayName = "A real package reference registers fifteen checks once without project references or a solution")]
     public async Task PackageReference_WithAnExistingTestProject_SupportsCleanAndRepeatedBuilds()
     {
         using var repository = new SampleRepository("Consumer");
         AddExternalBaseType(repository);
+        repository.AddDependency("Orders.Presentation", "Orders.Contracts");
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Contracts"), "IApi.cs"), "public interface IApi;");
+        File.WriteAllText(Path.Combine(repository.ProjectDirectory("Orders.Presentation"), "Service.cs"), "internal sealed class Service : IApi;");
         var feed = Path.Combine(repository.Root, "feed");
         var version = await PackAsync(feed);
         await CheckConsumerAsync(repository, feed, version);
@@ -137,10 +140,12 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(nested, "test", "--project", Path.Combine(repository.Tests, Project), "--no-build",
             "--results-directory", nested, "--report-trx", "--report-trx-filename", "tests.trx");
 
-        Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
+        var generated = Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Single();
+        const string ModuleApiCheck = "ModuleApis_Should_BeImplementedInOwningPresentation_When_ApiContractsAreDeclared";
+        File.ReadAllText(generated).ShouldContain(ModuleApiCheck);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        var expected = extensions is null ? 14 : 36;
+        var expected = extensions is null ? 15 : 37;
         results.Length.ShouldBe(expected);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");

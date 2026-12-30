@@ -20,6 +20,7 @@ public sealed class ArchitectureSuite
         _checks = new Dictionary<ArchitectureRule, Action>
         {
             [ArchitectureRule.ModuleCompleteness] = modules.CheckCompleteness,
+            [ArchitectureRule.ModuleApiImplementations] = () => ModuleApiRules.Check(catalog, outputDirectory),
             [ArchitectureRule.ModuleIsolation] = modules.CheckIsolation,
             [ArchitectureRule.HostConfigurations] = modules.CheckConfigurations,
             [ArchitectureRule.ContractsConsumers] = layers.CheckContractsConsumers,

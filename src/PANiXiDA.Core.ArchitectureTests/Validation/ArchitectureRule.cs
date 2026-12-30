@@ -43,5 +43,8 @@ public enum ArchitectureRule
     ContractsReferenceConsumers,
 
     /// <summary>Common project should not reference other projects when validated.</summary>
-    CommonReferences
+    CommonReferences,
+
+    /// <summary>Each public module API must have one implementation in its own Presentation assembly.</summary>
+    ModuleApiImplementations
 }
