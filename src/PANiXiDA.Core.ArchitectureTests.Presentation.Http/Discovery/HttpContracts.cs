@@ -2,7 +2,7 @@ namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.Discovery;
 
 internal static class HttpContracts
 {
-    private const string AssemblyName = "PANiXiDA.Core.Presentation.Http";
+    internal const string AssemblyName = "PANiXiDA.Core.Presentation.Http";
     internal const string Namespace = AssemblyName + ".Endpoints";
     internal const string Endpoint = "IEndpoint";
     internal const string Group = "IEndpointGroup";

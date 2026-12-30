@@ -35,32 +35,24 @@ public sealed class EntityFrameworkSuite
     /// <summary>Requires exactly one registered repository per aggregate in the write feature root.</summary>
     public void ValidateAggregateRepositories()
     {
-        RequireAggregates();
         Validate(_writes.Value.SelectMany(write => write.RepositoryViolations()));
     }
 
     /// <summary>Requires both an explicit declaration and a mapped entity in a module write model.</summary>
     public void ValidateAggregateConfigurations()
     {
-        RequireAggregates();
         Validate(_writes.Value.SelectMany(write => write.ConfigurationViolations()));
     }
 
     /// <summary>Checks registrations of all concrete module database contexts without resolving them.</summary>
     public void ValidateDatabaseContexts()
     {
-        if (!_modules.Any(module => PersistenceTypes.Contexts(module).Length > 0))
-        {
-            throw new InvalidOperationException("No database contexts discovered in production modules.");
-        }
-
         Validate(ContextRegistrations.Check);
     }
 
-    /// <summary>Checks read persistence for each aggregate and requires at least one aggregate across the modules.</summary>
+    /// <summary>Checks read persistence for each aggregate in its own module.</summary>
     public void ValidateAggregateReadPersistence()
     {
-        RequireAggregates();
         Validate(AggregateReadPersistence.Check);
     }
 
@@ -80,14 +72,6 @@ public sealed class EntityFrameworkSuite
     private void Validate(Func<PersistenceModule, EntityFrameworkOptions, IEnumerable<string>> check)
     {
         Validate(_modules.SelectMany(module => check(module, _options)));
-    }
-
-    private void RequireAggregates()
-    {
-        if (!_modules.Any(module => module.Aggregates.Length > 0))
-        {
-            throw new InvalidOperationException("No aggregate roots discovered in production modules.");
-        }
     }
 
     private static void Validate(IEnumerable<string> messages)

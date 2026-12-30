@@ -32,13 +32,8 @@ public sealed class DomainSuite
         Validate("Missing Domain unit test methods", _tests.SelectMany(test => test.MissingMethods()));
     }
 
-    private void Validate(string description, IEnumerable<string> violations)
+    private static void Validate(string description, IEnumerable<string> violations)
     {
-        if (_tests.Length == 0)
-        {
-            throw new InvalidOperationException("No concrete domain types discovered in production modules.");
-        }
-
         var messages = violations.ToArray();
         if (messages.Length > 0)
         {

@@ -5,7 +5,6 @@ namespace PANiXiDA.Core.ArchitectureTests.Profiles;
 
 internal sealed record ArchitectureProfile(
     Layer[] RequiredLayers,
-    int MinimumModules,
     Layer HostLayer,
     Layer? SharedLayer,
     string? ConfigurationNamespace)
@@ -21,14 +20,12 @@ internal sealed record ArchitectureProfile(
 
     internal static ArchitectureProfile Modular { get; } = new(
         [Layer.Contracts, Layer.Domain, Layer.Application, Layer.Infrastructure, Layer.Presentation],
-        MinimumModules: 2,
         HostLayer: Layer.Host,
         SharedLayer: Layer.Common,
         ConfigurationNamespace: "Configurations.Modules");
 
     internal static ArchitectureProfile Template { get; } = new(
         [Layer.Domain, Layer.Application, Layer.Infrastructure, Layer.Presentation],
-        MinimumModules: 1,
         HostLayer: Layer.Host,
         SharedLayer: null,
         ConfigurationNamespace: null);
@@ -62,7 +59,7 @@ internal sealed record ArchitectureProfile(
                 or ArchitectureRule.ModuleApiImplementations => RequiredLayers.Contains(Layer.Contracts),
             ArchitectureRule.CommonDependencies or ArchitectureRule.CommonReferences => RequiresCommon,
             ArchitectureRule.HostConfigurations => ConfigurationNamespace != null,
-            ArchitectureRule.ModuleIsolation => MinimumModules > 1 || moduleCount > 1,
+            ArchitectureRule.ModuleIsolation => moduleCount > 1,
             _ => true
         };
     }

@@ -38,6 +38,12 @@ public sealed class PresentationHttpChecks
         return Suite.Value.ValidateGroupAuthorizationAsync();
     }
 
+    [Fact(DisplayName = "HTTP pipeline should be configured in Host when registered")]
+    public Task HttpPipeline_Should_BeConfiguredInHost_When_Registered()
+    {
+        return Suite.Value.ValidateHttpPipelineAsync();
+    }
+
     private static string Setting(string key)
     {
         return typeof(PresentationHttpChecks).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

@@ -44,29 +44,26 @@ public sealed class ArchitectureChecksTests
         Directory.GetFiles(production, GeneratedFile, SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "All seven packages run once in a test project referencing production layers")]
-    public async Task PackageReference_WithRuntimeExtensions_RunsAllChecks()
+    [Theory(DisplayName = "All seven packages support a single empty module and a full modular application")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackageReference_WithRuntimeExtensions_RunsAllApplicableChecks(bool starter)
     {
-        using var repository = new SampleRepository("Store");
+        using var repository = new SampleRepository("Store", singleModule: starter);
         var feed = Path.Combine(repository.Root, "feed");
         var version = await PackAsync(feed);
         File.Copy(Path.Combine(FindRoot(), PackageVersions), Path.Combine(repository.Root, PackageVersions));
-        PersistenceConsumer.AddPersistence(repository);
-        ConventionConsumer.AddTests(repository);
-        var domainTests = Directory.CreateDirectory(Path.Combine(repository.Root, "tests", "Modules", "Orders",
-            "Store.Orders.UnitTests", "Domain"));
-        File.WriteAllText(Path.Combine(domainTests.FullName, "OrderTests.cs"), """
-            class OrderTests
-            {
-                [Fact] public void GetDomainEvents_Should_ReturnEvents() { }
-                [Theory] public void ClearDomainEvents_Should_RemoveEvents() { }
-            }
-            """);
+        ConventionConsumer.AddSolution(repository);
+        if (!starter)
+        {
+            AddFeatures(repository);
+        }
+
         var references = new XElement("ProjectReference", new XAttribute("Include", "../../src/**/*.csproj"));
         var extensions = new[] { ExtensionId, DomainId, ConventionsId, RegistrationId, HttpId, ApplicationId }.Select(id => new XElement("PackageReference",
             new XAttribute("Include", id), new XAttribute("VersionOverride", version), new XAttribute("PrivateAssets", "all")));
 
-        await CheckConsumerAsync(repository, feed, version, references, string.Join(Environment.NewLine, extensions));
+        await CheckConsumerAsync(repository, feed, version, references, string.Join(Environment.NewLine, extensions), starter);
 
         Directory.GetFiles(Path.Combine(repository.Tests, "bin"), "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll",
             SearchOption.AllDirectories).Length.ShouldBe(1);
@@ -115,7 +112,7 @@ public sealed class ArchitectureChecksTests
     }
 
     private static async Task CheckConsumerAsync(SampleRepository repository, string feed, string version, XElement? reference = null,
-        string? extensions = null)
+        string? extensions = null, bool starter = false)
     {
         File.WriteAllText(Path.Combine(repository.Tests, Project), $"""
             <Project Sdk="Microsoft.NET.Sdk">
@@ -145,10 +142,32 @@ public sealed class ArchitectureChecksTests
         File.ReadAllText(generated).ShouldContain(ModuleApiCheck);
         var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
-        var expected = extensions is null ? 15 : 37;
+        var expected = extensions is null ? 15 : 38;
         results.Length.ShouldBe(expected);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
-        results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
+        var skipped = results.Where(result => result.Attribute("outcome")!.Value == "NotExecuted").ToArray();
+        skipped.Length.ShouldBe(starter ? 1 : 0);
+        if (starter)
+        {
+            skipped.Single().Attribute("testName")!.Value.ShouldContain("ModuleLayers_Should_NotDependOnOtherModuleInternals");
+        }
+
+        results.Except(skipped).ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
+    }
+
+    private static void AddFeatures(SampleRepository repository)
+    {
+        PersistenceConsumer.AddPersistence(repository);
+        ConventionConsumer.AddTests(repository);
+        var domainTests = Directory.CreateDirectory(Path.Combine(repository.Root, "tests", "Modules", "Orders",
+            "Store.Orders.UnitTests", "Domain"));
+        File.WriteAllText(Path.Combine(domainTests.FullName, "OrderTests.cs"), """
+            class OrderTests
+            {
+                [Fact] public void GetDomainEvents_Should_ReturnEvents() { }
+                [Theory] public void ClearDomainEvents_Should_RemoveEvents() { }
+            }
+            """);
     }
 
     private static void AddExternalBaseType(SampleRepository repository)

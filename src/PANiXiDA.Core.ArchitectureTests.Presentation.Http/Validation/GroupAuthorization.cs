@@ -6,11 +6,6 @@ internal static class GroupAuthorization
 {
     internal static void Validate(BoundMapping[] mappings)
     {
-        if (mappings.Length == 0)
-        {
-            throw new InvalidOperationException("No endpoint mappings discovered in Presentation projects.");
-        }
-
         var violations = mappings.SelectMany(mapping => mapping.Source.Authorization
             .Intersect(mapping.GroupAuthorization, StringComparer.Ordinal)
             .Select(declaration => $"{mapping.Source.RelativePath}:{mapping.Source.LineNumber}: "

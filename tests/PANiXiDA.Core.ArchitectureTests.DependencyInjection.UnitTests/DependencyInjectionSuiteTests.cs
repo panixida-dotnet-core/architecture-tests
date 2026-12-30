@@ -16,12 +16,12 @@ public sealed class DependencyInjectionSuiteTests
         Should.Throw<ArgumentNullException>(() => DependencyInjectionSuite.Discover(".", options, "", null!));
     }
 
-    [Fact(DisplayName = "An empty set of contract implementations cannot pass")]
-    public void ValidateRegistrations_WithoutImplementations_Fails()
+    [Fact(DisplayName = "Modules without implementations require no service registrations")]
+    public void ValidateRegistrations_WithoutImplementations_Passes()
     {
         var suite = new DependencyInjectionSuite([]);
 
-        Should.Throw<InvalidOperationException>(suite.ValidateRegistrations).Message.ShouldContain("No Infrastructure implementations");
+        suite.ValidateRegistrations();
     }
 
     [Fact(DisplayName = "Each implementation needs its own registration in the final collection")]

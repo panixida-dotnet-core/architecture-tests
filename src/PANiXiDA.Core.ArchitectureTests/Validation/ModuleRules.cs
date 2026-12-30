@@ -25,11 +25,6 @@ internal sealed class ModuleRules(ProjectCatalog catalog, Lazy<Dictionary<string
 
     internal void CheckIsolation()
     {
-        if (catalog.Modules.Length < catalog.Profile.MinimumModules)
-        {
-            throw new InvalidOperationException($"At least {catalog.Profile.MinimumModules} modules are required for isolation.");
-        }
-
         var internals = catalog.ModuleProjects
             .Where(project => DependencyPolicy.InternalLayers.Contains(project.Layer))
             .ToDictionary(project => project.Name, StringComparer.Ordinal);

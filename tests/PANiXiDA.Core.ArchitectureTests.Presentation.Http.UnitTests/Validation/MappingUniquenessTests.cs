@@ -7,11 +7,11 @@ public sealed class MappingUniquenessTests
 {
     private static readonly EndpointMapping First = new("Store.Sales.Get", ["GET", "HEAD"], "Read", "/Items/{id}", "1.0");
 
-    [Fact(DisplayName = "Both checks reject an empty mapping inventory")]
-    public void Validate_WithoutMappings_Throws()
+    [Fact(DisplayName = "A module without endpoints needs no mappings")]
+    public void Validate_WithoutMappings_Passes()
     {
-        Should.Throw<InvalidOperationException>(() => MappingUniqueness.Names([]));
-        Should.Throw<InvalidOperationException>(() => MappingUniqueness.Routes([]));
+        MappingUniqueness.Names([]);
+        MappingUniqueness.Routes([]);
     }
 
     [Fact(DisplayName = "Names are case sensitive and global across versions, methods and modules")]
