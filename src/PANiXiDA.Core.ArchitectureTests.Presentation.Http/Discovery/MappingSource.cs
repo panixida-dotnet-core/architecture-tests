@@ -5,12 +5,19 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.Discovery;
 
-internal sealed record MappingSource(string Endpoint, int Position, string[] Methods, string? ExplicitName)
+internal sealed record MappingSource(string Endpoint, int Position, string[]? HttpVerbs, string? ExplicitName)
 {
     private const string WithName = "WithName";
     private const string MethodsParameter = "httpMethods";
 
-    internal static MappingSource[] Read(SemanticModel? model, HashSet<string> groups)
+    internal string[] Methods => HttpVerbs
+        ?? throw new InvalidOperationException($"MapMethods on {Endpoint} has no '{MethodsParameter}' argument.");
+
+    internal string RelativePath { get; init; } = string.Empty;
+    internal int LineNumber { get; init; }
+    internal string[] Authorization { get; init; } = [];
+
+    internal static MappingSource[] Read(SemanticModel? model, Dictionary<string, string[]> groups, string relativePath = "")
     {
         if (model is null)
         {
@@ -22,14 +29,15 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
         foreach (var declaration in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
         {
             var symbol = model.GetDeclaredSymbol(declaration)!;
-            if (Implements(symbol, HttpContracts.Group) && !groups.Add(symbol.ToDisplayString()))
+            if (Implements(symbol, HttpContracts.Group)
+                && !groups.TryAdd(symbol.ToDisplayString(), AuthorizationDeclarations.Read(model, declaration)))
             {
                 throw new InvalidOperationException($"Duplicate endpoint group declaration '{symbol}'.");
             }
 
             if (Implements(symbol, HttpContracts.Endpoint))
             {
-                mappings.AddRange(Invocations(model, declaration, symbol.ToDisplayString()));
+                mappings.AddRange(Invocations(model, declaration, symbol.ToDisplayString(), relativePath));
             }
         }
 
@@ -42,7 +50,8 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
             && contract.ContainingNamespace.ToDisplayString() == HttpContracts.Namespace);
     }
 
-    private static IEnumerable<MappingSource> Invocations(SemanticModel model, TypeDeclarationSyntax declaration, string endpoint)
+    private static IEnumerable<MappingSource> Invocations(SemanticModel model, TypeDeclarationSyntax declaration,
+        string endpoint, string relativePath)
     {
         foreach (var call in declaration.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
@@ -50,12 +59,18 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
                 && model.GetTypeInfo(access.Expression).Type?.ToDisplayString() == HttpContracts.Builder
                 && model.GetOperation(call) is IInvocationOperation operation)
             {
-                yield return new MappingSource(endpoint, call.SpanStart, HttpMethods(operation), NameOverride(model, call));
+                var statement = call.Ancestors().OfType<ExpressionStatementSyntax>().FirstOrDefault();
+                yield return new MappingSource(endpoint, call.SpanStart, HttpMethods(operation), NameOverride(model, call, statement))
+                {
+                    RelativePath = relativePath,
+                    LineNumber = call.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
+                    Authorization = AuthorizationDeclarations.Read(model, statement is null ? call : statement)
+                };
             }
         }
     }
 
-    private static string[] HttpMethods(IInvocationOperation operation)
+    private static string[]? HttpMethods(IInvocationOperation operation)
     {
         return operation.TargetMethod.Name switch
         {
@@ -64,19 +79,19 @@ internal sealed record MappingSource(string Endpoint, int Position, string[] Met
             "MapPut" => ["PUT"],
             "MapPatch" => ["PATCH"],
             "MapDelete" => ["DELETE"],
-            "MapMethods" => [.. operation.Arguments.Single(argument => argument.Parameter!.Name == MethodsParameter)
-                .Value.DescendantsAndSelf()
+            "MapMethods" => operation.Arguments.SingleOrDefault(argument => argument.Parameter!.Name == MethodsParameter)
+                ?.Value.DescendantsAndSelf()
                 .Where(candidate => candidate.ConstantValue.HasValue)
                 .Select(candidate => candidate.ConstantValue.Value)
                 .OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase)],
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
             _ => []
         };
     }
 
-    private static string? NameOverride(SemanticModel model, InvocationExpressionSyntax mapping)
+    private static string? NameOverride(SemanticModel model, InvocationExpressionSyntax mapping, ExpressionStatementSyntax? statement)
     {
-        var statement = mapping.Ancestors().OfType<ExpressionStatementSyntax>().FirstOrDefault();
         if (statement is null)
         {
             return null;

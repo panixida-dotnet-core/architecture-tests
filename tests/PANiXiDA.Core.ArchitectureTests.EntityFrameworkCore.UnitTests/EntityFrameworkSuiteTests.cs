@@ -1,3 +1,5 @@
+using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
+
 namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests;
 
 public sealed class EntityFrameworkSuiteTests
@@ -11,6 +13,19 @@ public sealed class EntityFrameworkSuiteTests
         Should.Throw<ArgumentNullException>(() => EntityFrameworkSuite.Discover(".", null!));
         Should.Throw<ArgumentNullException>(() => EntityFrameworkSuite.Discover(".", options, null!));
         Should.Throw<ArgumentNullException>(() => EntityFrameworkSuite.Discover(".", options, "", null!));
+    }
+
+    [Fact(DisplayName = "Default sorting enforcement is opt-in and requires no DI setup")]
+    public void ValidateDefaultSorting_WithNoSortings_Passes()
+    {
+        var options = new EntityFrameworkOptions();
+        options.RequireDefaultSorting.ShouldBeFalse();
+        options.RequireDefaultSorting = true;
+        var assembly = typeof(EntityFrameworkSuiteTests).Assembly;
+        var module = new PersistenceModule("Store.Sales", assembly, assembly, typeof(EntityFrameworkSuite).Assembly);
+        var suite = new EntityFrameworkSuite([module], options);
+
+        Should.NotThrow(suite.ValidateDefaultSorting);
     }
 
     [Fact(DisplayName = "An empty source directory cannot pass either runtime check")]

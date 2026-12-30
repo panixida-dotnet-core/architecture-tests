@@ -41,6 +41,6 @@ public sealed class MappingInventoryTests
     {
         var source = new MappingSource("Missing", 0, ["GET"], null);
 
-        Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [])).Message.ShouldContain("Missing");
+        Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [])).Message.ShouldContain("Missing");
     }
 }

@@ -19,7 +19,7 @@ public sealed class PersistenceModuleTests
 
     private abstract class Root : IAggregateRoot
     {
-        public IReadOnlyCollection<DomainEvent> GetDomainEvents() => [];
+        public IReadOnlyCollection<DomainEvent> GetDomainEvents() => throw new NotSupportedException();
 
         public void ClearDomainEvents() => throw new NotSupportedException();
     }

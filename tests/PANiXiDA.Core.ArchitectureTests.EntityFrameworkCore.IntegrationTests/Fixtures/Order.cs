@@ -5,7 +5,7 @@ namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.IntegrationTests.F
 
 internal sealed class Order : IAggregateRoot
 {
-    public IReadOnlyCollection<DomainEvent> GetDomainEvents() => [];
+    public IReadOnlyCollection<DomainEvent> GetDomainEvents() => throw new NotSupportedException();
 
     public void ClearDomainEvents() => throw new NotSupportedException();
 }

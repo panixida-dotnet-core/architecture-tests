@@ -35,6 +35,7 @@ public sealed class EntityFrameworkSuiteTests
 
             var suite = EntityFrameworkSuite.Discover(tests.FullName, options, "..", "Template");
             suite.ValidateReadDatabaseSchema();
+            suite.ValidateDefaultSorting();
 
             discovered.Single().ShouldBe($"{prefix}.Infrastructure");
         }

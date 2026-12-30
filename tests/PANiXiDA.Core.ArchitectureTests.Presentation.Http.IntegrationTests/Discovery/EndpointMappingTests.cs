@@ -29,7 +29,7 @@ public sealed class EndpointMappingTests
         var assembly = System.Reflection.Assembly.Load(module + ".Presentation");
         var presentation = new PresentationModule(assembly.GetName().Name!, [], []) { Endpoints = [assembly.GetType(endpoint)!] };
 
-        var mappings = MappingInventory.Bind(sources, [presentation]);
+        var mappings = MappingInventory.Bind(sources, [presentation], []).Select(EndpointMapping.Create).ToArray();
 
         mappings.Select(mapping => mapping.Name).ShouldBe(["List", "Post"]);
         mappings.ShouldAllBe(mapping => mapping.Route == "/Orders/{id}" && mapping.Version == "2.0");
@@ -50,8 +50,11 @@ public sealed class EndpointMappingTests
         var assembly = System.Reflection.Assembly.Load(module + ".Presentation");
         var source = new MappingSource("Read", 0, [], null);
 
-        Should.Throw<InvalidOperationException>(() => EndpointMapping.Create(source, assembly.GetType(module + ".Presentation.Missing")!))
+        var groups = new Dictionary<string, string[]> { [module + ".Presentation.Group"] = ["AllowAnonymous()"] };
+        Should.Throw<InvalidOperationException>(() => BoundMapping.Bind(source, assembly.GetType(module + ".Presentation.Missing")!, groups))
             .Message.ShouldContain("IEndpoint<TGroup>");
-        Should.Throw<MissingMethodException>(() => EndpointMapping.Create(source, assembly.GetType(module + ".Presentation.Parameterized")!));
+        var bound = BoundMapping.Bind(source, assembly.GetType(module + ".Presentation.Parameterized")!, groups);
+        bound.GroupAuthorization.ShouldBe(["AllowAnonymous()"]);
+        Should.Throw<MissingMethodException>(() => EndpointMapping.Create(bound));
     }
 }
