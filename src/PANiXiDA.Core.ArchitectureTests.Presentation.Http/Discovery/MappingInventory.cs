@@ -23,8 +23,7 @@ internal sealed record MappingInventory(Lazy<BoundMapping[]> Mappings, string[] 
         var violations = new List<string>();
         foreach (var document in Documents(solution, projects))
         {
-            var model = await document.GetSemanticModelAsync().ConfigureAwait(false)
-                ?? throw new InvalidOperationException($"Cannot bind source document '{document.FilePath}'.");
+            var model = await document.GetSemanticModelAsync().ConfigureAwait(false);
             var relativePath = Path.GetRelativePath(root, document.FilePath!);
             violations.AddRange(HttpPipeline.Violations(model, relativePath));
             if (IsMappingDocument(document, source))
@@ -54,9 +53,9 @@ internal sealed record MappingInventory(Lazy<BoundMapping[]> Mappings, string[] 
 
     internal static IEnumerable<Document> Documents(Solution solution, IEnumerable<string> projects)
     {
-        var paths = projects.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var paths = projects.ToHashSet<string?>(StringComparer.OrdinalIgnoreCase);
         return solution.Projects
-            .Where(project => project.FilePath is not null && paths.Contains(project.FilePath))
+            .Where(project => paths.Contains(project.FilePath))
             .OrderBy(project => project.FilePath, StringComparer.Ordinal)
             .SelectMany(project => project.Documents
                 .Where(document => document.FilePath != null)

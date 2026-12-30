@@ -8,8 +8,13 @@ internal static class HttpPipeline
 {
     private const string Extensions = HttpContracts.AssemblyName + ".DependencyInjection.ServiceCollectionExtensions";
 
-    internal static IEnumerable<string> Violations(SemanticModel model, string path)
+    internal static IEnumerable<string> Violations(SemanticModel? model, string path)
     {
+        if (model is null)
+        {
+            throw new InvalidOperationException($"Cannot bind source document '{path}'.");
+        }
+
         foreach (var call in model.SyntaxTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (call.Expression.GetLastToken().ValueText is "AddHttp" or "UseHttp"

@@ -6,6 +6,13 @@ namespace PANiXiDA.Core.ArchitectureTests.Presentation.Http.UnitTests.Validation
 
 public sealed class HttpPipelineTests
 {
+    [Fact(DisplayName = "A missing semantic model identifies the unbound source")]
+    public void Violations_WithoutModel_ReportsDocument()
+    {
+        Should.Throw<InvalidOperationException>(() => HttpPipeline.Violations(null, "Missing.cs").ToArray())
+            .Message.ShouldContain("Missing.cs");
+    }
+
     [Theory(DisplayName = "Only invocations bound to the Core HTTP registration methods are violations outside Host")]
     [InlineData("PANiXiDA.Core.Presentation.Http", true)]
     [InlineData("Unrelated", false)]
@@ -29,6 +36,7 @@ public sealed class HttpPipelineTests
                     UseHttp();
                     this.AddHttp();
                     ServiceCollectionExtensions.UseHttp(this);
+                    Unresolved.AddHttp();
                 }
             }
             """, cancellationToken: TestContext.Current.CancellationToken);

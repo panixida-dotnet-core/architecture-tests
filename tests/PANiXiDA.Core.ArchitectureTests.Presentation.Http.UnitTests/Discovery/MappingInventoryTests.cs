@@ -23,6 +23,8 @@ public sealed class MappingInventoryTests
         var paths = projects.Select(name => Path.Combine(source, name + ".csproj"));
         var files = MappingInventory.Documents(solution, paths).ToArray();
 
+        var unnamed = solution.Projects.SelectMany(project => project.Documents).Single(document => document.FilePath is null);
+        MappingInventory.IsMappingDocument(unnamed, source).ShouldBeFalse();
         files.Select(file => file.Name).ShouldBe(["B.cs", "Data.cs", "A.cs", "BIN/Test.cs", "Generated/Test.cs",
             "Z.cs", "mIGRations/Test.cs", "obj/Test.cs", "../src2/Linked.cs"], ignoreOrder: true);
         files.Where(file => MappingInventory.IsMappingDocument(file, source)).Select(file => file.Name)

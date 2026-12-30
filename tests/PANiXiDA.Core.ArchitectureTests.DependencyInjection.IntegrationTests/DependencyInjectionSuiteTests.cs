@@ -59,6 +59,28 @@ public sealed class DependencyInjectionSuiteTests
         }
     }
 
+    [Fact(DisplayName = "A module without local implementations does not need a registration method")]
+    public void Discover_WithoutLocalImplementations_DoesNotCreateServices()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = root.CreateSubdirectory("src");
+            var module = $"Store{Guid.NewGuid():N}.Empty";
+            DefineLayer(source, module, "Domain");
+            DefineLayer(source, module, "Application");
+            DefineLayer(source, module, "Infrastructure", typeof(IMarker));
+
+            var suite = DependencyInjectionSuite.Discover(root.FullName, new DependencyInjectionOptions());
+
+            suite.ValidateRegistrations();
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     private static Assembly DefineLayer(DirectoryInfo source, string module, string layer, params Type[] interfaces)
     {
         var name = $"{module}.{layer}";
