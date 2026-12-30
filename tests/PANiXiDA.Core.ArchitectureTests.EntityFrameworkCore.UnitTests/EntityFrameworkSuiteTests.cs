@@ -15,12 +15,11 @@ public sealed class EntityFrameworkSuiteTests
         Should.Throw<ArgumentNullException>(() => EntityFrameworkSuite.Discover(".", options, "", null!));
     }
 
-    [Fact(DisplayName = "Default sorting enforcement is opt-in and requires no DI setup")]
+    [Fact(DisplayName = "Default sorting is enabled without requiring a sorting type or DI setup")]
     public void ValidateDefaultSorting_WithNoSortings_Passes()
     {
         var options = new EntityFrameworkOptions();
-        options.RequireDefaultSorting.ShouldBeFalse();
-        options.RequireDefaultSorting = true;
+        options.RequireDefaultSorting.ShouldBeTrue();
         var assembly = typeof(EntityFrameworkSuiteTests).Assembly;
         var module = new PersistenceModule("Store.Sales", assembly, assembly, typeof(EntityFrameworkSuite).Assembly);
         var suite = new EntityFrameworkSuite([module], options);

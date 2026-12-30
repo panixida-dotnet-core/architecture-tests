@@ -6,8 +6,8 @@ namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
 /// <summary>Configures the services and relational metadata used by the generated tests.</summary>
 public sealed class EntityFrameworkOptions : DependencyInjectionOptions
 {
-    /// <summary>Enables the generated check for a nonempty default on each declared read model sorting.</summary>
-    public bool RequireDefaultSorting { get; set; }
+    /// <summary>Requires nonempty defaults on declared read model sortings unless explicitly disabled.</summary>
+    public bool RequireDefaultSorting { get; set; } = true;
 
     /// <summary>Returns an alternate CLR name for inline write mappings and model membership.
     /// A dedicated configuration must still target the aggregate type itself.</summary>

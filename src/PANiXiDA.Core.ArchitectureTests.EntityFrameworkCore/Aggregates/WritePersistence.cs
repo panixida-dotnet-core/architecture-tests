@@ -5,10 +5,14 @@ using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
 namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Aggregates;
 
 internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServiceCollection Services,
-    HashSet<string> Entities, Lazy<HashSet<string>> Inline, string? AlternateName)
+    HashSet<Type> Entities, Lazy<HashSet<string>> Inline, string? AlternateName)
 {
     private const string RepositorySuffix = "Repository";
     private const string WriteNamespace = "Write";
+
+    private IdentityMapping? Identity { get; init; }
+
+    private string ProjectDirectory { get; init; } = string.Empty;
 
     internal static IEnumerable<WritePersistence> Discover(PersistenceModule module, EntityFrameworkOptions options)
     {
@@ -16,18 +20,26 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
         var contexts = PersistenceTypes.Contexts(module).Where(PersistenceTypes.IsWriteContext).ToArray();
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var entities = contexts.Select(type => (DbContext)scope.ServiceProvider.GetRequiredService(type))
-            .SelectMany(context => context.Model.GetEntityTypes())
-            .Select(entity => entity.ClrType.Name)
-            .ToHashSet(StringComparer.Ordinal);
+        var models = contexts.ToDictionary(type => type, type =>
+            ((DbContext)scope.ServiceProvider.GetRequiredService(type)).Model.GetEntityTypes()
+                .Select(entity => entity.ClrType).ToHashSet());
+        var entities = models.Values.SelectMany(types => types).ToHashSet();
         var inline = new Lazy<HashSet<string>>(() => InlineConfigurations.Find(module.ProjectDirectory, contexts));
         var candidates = module.Infrastructure.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false })
             .ToLookup(type => type.Namespace, StringComparer.Ordinal);
         foreach (var aggregate in module.Aggregates)
         {
-            var feature = module.FeatureRoot(PersistenceModule.FeatureName(aggregate));
-            yield return new WritePersistence(aggregate, [.. candidates[$"{feature}.{WriteNamespace}"]], services,
-                entities, inline, options.AlternateInlineEntityName(aggregate));
+            var writeRoot = $"{module.FeatureRoot(PersistenceModule.FeatureName(aggregate))}.{WriteNamespace}";
+            var alternate = options.AlternateInlineEntityName(aggregate);
+            var identity = alternate is null && !entities.Contains(aggregate)
+                ? IdentityMapping.Find(module, aggregate, writeRoot, contexts)
+                : null;
+            yield return new WritePersistence(aggregate, [.. candidates[writeRoot]], services,
+                identity is null ? entities : models[identity.Context], inline, alternate)
+            {
+                Identity = identity,
+                ProjectDirectory = module.ProjectDirectory
+            };
         }
     }
 
@@ -47,12 +59,12 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
 
     internal IEnumerable<string> ConfigurationViolations()
     {
-        if (!Candidates.Any(IsConfiguration) && !ContainsEntity(Inline.Value))
+        if (!Candidates.Any(IsConfiguration) && !HasInlineMapping())
         {
             yield return $"{Aggregate.FullName} must declare an EF configuration in its Write feature root or inline in a write context.";
         }
 
-        if (!ContainsEntity(Entities))
+        if (!Entities.Contains(Identity?.Entity ?? Aggregate) && !Entities.Any(entity => entity.Name == AlternateName))
         {
             yield return $"{Aggregate.FullName} must be mapped in a module write DbContext.";
         }
@@ -64,8 +76,10 @@ internal sealed record WritePersistence(Type Aggregate, Type[] Candidates, IServ
         return contract.IsAssignableFrom(type);
     }
 
-    private bool ContainsEntity(HashSet<string> names)
+    private bool HasInlineMapping()
     {
-        return names.Contains(Aggregate.Name) || (AlternateName is not null && names.Contains(AlternateName));
+        return Identity is null
+            ? Inline.Value.Contains(Aggregate.Name) || (AlternateName is not null && Inline.Value.Contains(AlternateName))
+            : InlineConfigurations.DeclaresIdentity(ProjectDirectory, Identity);
     }
 }

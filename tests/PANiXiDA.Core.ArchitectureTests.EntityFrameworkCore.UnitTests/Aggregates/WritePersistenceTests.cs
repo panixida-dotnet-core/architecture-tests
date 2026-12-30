@@ -33,7 +33,7 @@ public sealed class WritePersistenceTests
     public void ConfigurationViolations_WithUnrelatedConfiguration_RequiresAnExplicitMapping()
     {
         var write = Create(typeof(OtherConfiguration), typeof(FirstRepository));
-        write.Entities.Add(nameof(Order));
+        write.Entities.Add(typeof(Order));
 
         write.ConfigurationViolations().Single().ShouldContain("must declare");
         write.Inline.Value.Add(nameof(Order));
@@ -44,7 +44,7 @@ public sealed class WritePersistenceTests
     public void ConfigurationViolations_WithMatchingConfiguration_DoesNotReadSource()
     {
         var write = Create(typeof(OtherConfiguration)) with { Aggregate = typeof(FirstRepository) };
-        write.Entities.Add(nameof(FirstRepository));
+        write.Entities.Add(typeof(FirstRepository));
 
         write.ConfigurationViolations().ShouldBeEmpty();
         write.Inline.IsValueCreated.ShouldBeFalse();
@@ -54,7 +54,7 @@ public sealed class WritePersistenceTests
     public void ConfigurationViolations_WithMultipleInterfaces_MatchesEachConfiguredType()
     {
         var write = Create(typeof(OrderConfiguration));
-        write.Entities.UnionWith([nameof(Order), nameof(OrderLine)]);
+        write.Entities.UnionWith([typeof(Order), typeof(OrderLine)]);
 
         write.ConfigurationViolations().ShouldBeEmpty();
         (write with { Aggregate = typeof(OrderLine) }).ConfigurationViolations().ShouldBeEmpty();
@@ -65,7 +65,7 @@ public sealed class WritePersistenceTests
     public void ConfigurationViolations_WithSeparateAliasConfiguration_RequiresAggregateDeclaration()
     {
         var write = Create(typeof(OtherConfiguration)) with { AlternateName = nameof(FirstRepository) };
-        write.Entities.Add(nameof(FirstRepository));
+        write.Entities.Add(typeof(FirstRepository));
 
         write.ConfigurationViolations().Single().ShouldContain("must declare");
     }
@@ -78,7 +78,7 @@ public sealed class WritePersistenceTests
         write.ConfigurationViolations().Count().ShouldBe(2);
         write.Inline.Value.Add("OrderRow");
         write.ConfigurationViolations().Single().ShouldContain("must be mapped");
-        write.Entities.Add("OrderRow");
+        write.Entities.Add(typeof(OrderRow));
         write.ConfigurationViolations().ShouldBeEmpty();
     }
 
@@ -94,6 +94,8 @@ public sealed class WritePersistenceTests
     internal sealed class Order;
 
     internal sealed class OrderLine;
+
+    internal sealed class OrderRow;
 
     internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderLine>, IEntityTypeConfiguration<Order>
     {

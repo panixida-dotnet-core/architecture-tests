@@ -10,7 +10,7 @@ Run reusable architecture checks alongside your application tests with `dotnet t
 | `PANiXiDA.Core.ArchitectureTests.Presentation.Http` | Four checks for aggregate endpoint groups, mapping uniqueness and repeated group authorization. |
 | `PANiXiDA.Core.ArchitectureTests.TestConventions` | Six source checks for unit, integration and functional tests in application modules. |
 | `PANiXiDA.Core.ArchitectureTests.DependencyInjection` | One runtime check for module registrations without any EF Core dependency. |
-| `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Five standard checks and one optional default sorting check for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
+| `PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore` | Six checks including nonempty default sorting for applications using `PANiXiDA.Core.Infrastructure.Persistence.Ef`. |
 
 ## Status
 
@@ -130,28 +130,15 @@ Keep existing project references when they already supply each module's Domain, 
 
 The extension uses the same root, profile and module prefixes as the base library. It invokes each module's public static `AddInfrastructure(IServiceCollection, IConfiguration, ...)` and resolves services within a fresh scope. Additional parameters receive their declared defaults or null. It reads EF's relational model without opening a connection, executing a query or applying migrations. Registration and context setup must also be safe to run offline.
 
-No bootstrap is needed if registration accepts empty configuration. Otherwise add a partial class to your test project with just the settings required by your modules. Use test values and leave production secrets out.
+Both extensions locate `appsettings.json` beside the discovered Host project. They use only key paths to supply offline placeholders for PostgreSQL entries under `ConnectionStrings` and `S3Storage:BucketName` at any depth. File values, environment variables, environment-specific files and user secrets are never added to the test configuration. If the file is absent, registration receives the existing in-memory settings. Use the partial `Configure` hook for other requirements. Explicit settings take precedence.
 
-```csharp
-using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
-
-namespace PANiXiDA.Core.ArchitectureTests.Generated;
-
-public sealed partial class EntityFrameworkChecks
-{
-    static partial void Configure(EntityFrameworkOptions options)
-    {
-        options.Configuration["ConnectionStrings:PostgreSqlConnectionString"] =
-            "Host=localhost;Database=architecture-tests";
-    }
-}
-```
-
-To require a nonempty default for each read model sorting, set `options.RequireDefaultSorting = true;` inside `Configure(EntityFrameworkOptions options)`. The default is off because EF allows `SortingParameters.None`. The property must be public, static and declared on the concrete sorting type. Enabling the check does not require a sorting type to exist.
+Each declared read model sorting must provide a public static `DefaultSorting` with at least one sorting field. No sorting type is required. Set `options.RequireDefaultSorting = false;` in `Configure(EntityFrameworkOptions options)` to allow `SortingParameters.None`.
 
 For a different composition root, assign `options.CreateServices` a delegate receiving the infrastructure assembly and configuration. Return an `IServiceCollection` containing your scoped context factories and repositories. To change provider exclusions, set `options.IgnoreColumn` to a predicate taking the EF provider name and store column name. The default excludes PostgreSQL system columns only for the Npgsql provider.
 
-For write entities whose CLR names differ from the aggregate names, set `options.AlternateInlineEntityName` in the same method. For example, `options.AlternateInlineEntityName = aggregate => "Stored" + aggregate.Name;` also accepts `StoredOrder` for `Order`. Matching uses simple CLR names. A dedicated configuration must target the aggregate type itself and belong in the exact `Persistence.Features.Orders.Write` namespace. The extension uses Roslyn to find inline `Entity<T>` declarations in source files declaring a write context. The actual write model must also include a matching entity.
+For ASP.NET Identity, the extension matches the user and role arguments of the write context to the module’s `Write.DbModels` types. The same feature must have a static mapper from the aggregate to the model in `Write.Mappers`. The mapping must be unambiguous, declared for the exact entity in the same write context and present in its EF model.
+
+For other write entities whose CLR names differ from the aggregate names, set `options.AlternateInlineEntityName` in the same method. For example, `options.AlternateInlineEntityName = aggregate => "Stored" + aggregate.Name;` also accepts `StoredOrder` for `Order`. The explicit override accepts simple CLR names. A dedicated configuration must target the aggregate type itself and belong in the exact `Persistence.Features.Orders.Write` namespace. The extension uses Roslyn to find inline `Entity<T>` declarations in source files declaring a write context. The actual write model must also include a matching entity.
 
 ### Conventions
 
