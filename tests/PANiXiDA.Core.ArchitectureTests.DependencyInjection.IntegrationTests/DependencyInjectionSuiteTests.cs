@@ -37,6 +37,21 @@ public sealed class DependencyInjectionSuiteTests
             failure.Message.ShouldNotContain(domain.Name);
             services.AddScoped(application, implementation);
             suite.ValidateRegistrations();
+
+            var host = source.CreateSubdirectory("entrypoint");
+            File.WriteAllText(Path.Combine(host.FullName, "Shop.Host.csproj"), "<Project />");
+            File.WriteAllText(Path.Combine(host.FullName, "appsettings.json"), """
+                { "Media": { "S3Storage": { "BucketName": "unused" } } }
+                """);
+            const string Bucket = "Media:S3Storage:BucketName";
+            options.CreateServices = (_, configuration) =>
+            {
+                configuration[Bucket].ShouldBe("architecture-tests");
+                return services;
+            };
+
+            DependencyInjectionSuite.Discover(root.FullName, options).ValidateRegistrations();
+            options.Configuration[Bucket].ShouldBeNull();
         }
         finally
         {

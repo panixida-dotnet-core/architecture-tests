@@ -6,7 +6,6 @@ using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Aggregates;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.Persistence.Core;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.Persistence.Features.Customers.Write.DbModels;
-using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.Persistence.Features.Orders.Write.DbModels;
 
 namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.Discovery;
 
@@ -59,6 +58,10 @@ public sealed class IdentityMappingTests
                 write.ConfigurationViolations().ShouldBeEmpty();
             }
 
+            options.AlternateInlineEntityName = _ => "UnmappedAlias";
+            var overridden = WritePersistence.Discover(module, options).ToArray();
+            overridden.ShouldAllBe(write => write.ConfigurationViolations().Count() == 2);
+
             var customer = writes.Single(write => write.Aggregate == Customer);
             customer.Entities.Remove(typeof(Account)).ShouldBeTrue();
             customer.Entities.Add(typeof(Decoy.Account));
@@ -76,7 +79,7 @@ public sealed class IdentityMappingTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            File.WriteAllText(Path.Combine(root.FullName, "Mapping.cs"), $"""
+            File.WriteAllText(Path.Combine(root.FullName, "Mapping.cs"), $$"""
                 namespace {{typeof(OtherContext).Namespace}};
                 class OtherContext { void Configure() => model.Entity<Account>(); }
                 """);

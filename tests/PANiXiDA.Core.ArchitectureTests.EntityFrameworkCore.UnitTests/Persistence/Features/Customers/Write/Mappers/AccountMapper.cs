@@ -5,5 +5,7 @@ namespace PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.UnitTests.Persiste
 
 internal static class AccountMapper
 {
+    public static PersistenceModuleTests.Customer Map(Account account) => throw new NotSupportedException();
+
     public static Account Map(PersistenceModuleTests.Customer customer) => throw new NotSupportedException();
 }
