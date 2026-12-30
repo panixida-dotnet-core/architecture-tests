@@ -37,13 +37,10 @@ internal sealed class TypeHierarchy(string outputDirectory) : IDisposable
         pending.Push(implementation);
         while (pending.TryPop(out var type))
         {
-            foreach (var parent in Parents(type))
+            foreach (var parent in Parents(type).Where(visited.Add))
             {
-                if (visited.Add(parent))
-                {
-                    yield return parent;
-                    pending.Push(parent);
-                }
+                yield return parent;
+                pending.Push(parent);
             }
         }
     }
