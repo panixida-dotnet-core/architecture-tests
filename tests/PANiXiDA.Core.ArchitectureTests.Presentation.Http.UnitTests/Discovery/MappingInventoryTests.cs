@@ -48,7 +48,7 @@ public sealed class MappingInventoryTests
     {
         var module = new PresentationModule("Sales.Presentation", [], []) { Endpoints = [typeof(MappingInventoryTests)] };
 
-        Should.Throw<InvalidOperationException>(() => MappingInventory.Bind([], [module], []))
+        Should.Throw<InvalidOperationException>(() => MappingInventory.Bind([], [module], [], [typeof(MappingInventoryTests).FullName!]))
             .Message.ShouldContain(typeof(MappingInventoryTests).FullName!);
     }
 
@@ -57,6 +57,6 @@ public sealed class MappingInventoryTests
     {
         var source = new MappingSource("Missing", 0, ["GET"], null);
 
-        Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [])).Message.ShouldContain("Missing");
+        Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [], [])).Message.ShouldContain("Missing");
     }
 }

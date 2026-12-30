@@ -132,7 +132,7 @@ public sealed class MappingSourceTests
         sources.Select(mapping => mapping.Endpoint).ShouldBe(["Parent", "Container.Child"]);
         foreach (var source in sources)
         {
-            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [])).Message.ShouldContain(source.Endpoint);
+            Should.Throw<KeyNotFoundException>(() => MappingInventory.Bind([source], [], [], [])).Message.ShouldContain(source.Endpoint);
         }
     }
 

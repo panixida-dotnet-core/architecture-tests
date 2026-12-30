@@ -19,6 +19,7 @@ internal sealed record MappingInventory(Lazy<BoundMapping[]> Mappings, string[] 
         using var workspace = MSBuildWorkspace.Create();
         var solution = await workspace.OpenSolutionAsync(path).ConfigureAwait(false);
         var mappings = new List<MappingSource>();
+        var declarations = new HashSet<string>(StringComparer.Ordinal);
         var groups = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var violations = new List<string>();
         foreach (var document in Documents(solution, projects))
@@ -28,20 +29,22 @@ internal sealed record MappingInventory(Lazy<BoundMapping[]> Mappings, string[] 
             violations.AddRange(HttpPipeline.Violations(model, relativePath));
             if (IsMappingDocument(document, source))
             {
-                mappings.AddRange(MappingSource.Read(model, groups, relativePath));
+                mappings.AddRange(MappingSource.Read(model, groups, relativePath, declarations));
             }
         }
 
-        return new MappingInventory(new Lazy<BoundMapping[]>(() => Bind(mappings, modules, groups)), [.. violations]);
+        return new MappingInventory(new Lazy<BoundMapping[]>(() => Bind(mappings, modules, groups, declarations)), [.. violations]);
     }
 
-    internal static BoundMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules, Dictionary<string, string[]> groups)
+    internal static BoundMapping[] Bind(IEnumerable<MappingSource> mappings, PresentationModule[] modules,
+        Dictionary<string, string[]> groups, IEnumerable<string> declarations)
     {
         var endpoints = modules.SelectMany(module => module.Endpoints).ToDictionary(type => type.FullName!, StringComparer.Ordinal);
         var bound = mappings.OrderBy(mapping => mapping.Endpoint, StringComparer.Ordinal)
             .ThenBy(mapping => mapping.Position)
             .Select(mapping => BoundMapping.Bind(mapping, endpoints[mapping.Endpoint], groups)).ToArray();
-        var missing = endpoints.Keys.Except(bound.Select(mapping => mapping.Source.Endpoint), StringComparer.Ordinal)
+        var missing = declarations.Intersect(endpoints.Keys, StringComparer.Ordinal)
+            .Except(bound.Select(mapping => mapping.Source.Endpoint), StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         if (missing.Length > 0)
         {

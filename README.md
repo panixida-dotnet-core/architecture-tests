@@ -80,7 +80,7 @@ For applications that expose aggregate roots through HTTP endpoint groups, add t
 
 The extension loads the application's Domain and Presentation assemblies for complete modules. For `Shop.Sales.Domain.Orders.Order`, it expects exactly one concrete `IEndpointGroup` with the full name `Shop.Sales.Presentation.Features.Orders.OrdersEndpoints`. It pluralizes singular aggregate names with Humanizer and reads compiled type names independently of source paths. Applications without this HTTP convention can omit the package. Functional test file checks remain in `.TestConventions`.
 
-The mapping and HTTP setup checks share a Roslyn snapshot of the root solution (`.slnx` or `.sln`). Restore and build the solution before running them. Mapping checks inspect compiled source documents in `.Presentation` projects under `src/`, excluding `bin`, `obj`, `Generated` and `Migrations`. Each concrete endpoint needs a mapping. Endpoint and group types need parameterless constructors so their metadata can be read without starting a web host.
+The mapping and HTTP setup checks share a Roslyn snapshot of the root solution (`.slnx` or `.sln`). Restore and build the solution before running them. Mapping checks inspect compiled source documents in `.Presentation` projects under `src/`, excluding `bin`, `obj`, `Generated` and `Migrations`. Each concrete endpoint declared in these documents needs a mapping. Endpoint and group types need parameterless constructors so their metadata can be read without starting a web host.
 
 Calls to Core HTTP `AddHttp` and `UseHttp` belong in Host. The setup check resolves method symbols in all compiled production documents, including linked files, so unrelated methods with these names are allowed.
 

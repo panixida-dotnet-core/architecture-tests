@@ -18,7 +18,16 @@ public sealed class MappingInventoryTests
                 }
             }
             """;
-        var module = repository.AddModule(declarations);
+        const string generated = """
+            namespace MODULE.Presentation.Features
+            {
+                internal sealed class GeneratedRead : IEndpoint<Group>
+                {
+                    public void Map(EndpointMapBuilder builder) => builder.MapGet();
+                }
+            }
+            """;
+        var module = repository.AddModule(declarations + Environment.NewLine + generated);
         var project = module + ".Presentation.csproj";
         var source = Path.Combine(repository.Root, "src");
         var solution = Path.Combine(repository.Root, "Store.slnx");
@@ -32,6 +41,9 @@ public sealed class MappingInventoryTests
         File.WriteAllText(Path.Combine(source, "Contracts.cs"), HttpRepository.Contracts);
         var endpoint = "using PANiXiDA.Core.Presentation.Http.Endpoints;" + Environment.NewLine
             + declarations.Replace("MODULE", module, StringComparison.Ordinal);
+        var generatedDirectory = Directory.CreateDirectory(Path.Combine(source, "Generated"));
+        File.WriteAllText(Path.Combine(generatedDirectory.FullName, "Read.cs"),
+            "using PANiXiDA.Core.Presentation.Http.Endpoints;" + Environment.NewLine + generated.Replace("MODULE", module, StringComparison.Ordinal));
         File.WriteAllText(Path.Combine(source, "Endpoint.cs"), endpoint);
         File.WriteAllText(Path.Combine(source, "Excluded.cs"), endpoint);
         var suite = PresentationHttpSuite.Discover(repository.Root);
