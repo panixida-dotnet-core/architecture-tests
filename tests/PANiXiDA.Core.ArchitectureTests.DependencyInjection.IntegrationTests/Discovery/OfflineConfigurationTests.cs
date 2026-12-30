@@ -39,6 +39,23 @@ public sealed class OfflineConfigurationTests : IDisposable
         _overrides.AsEnumerable().ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Null deployment slots still supply offline registration values")]
+    public void Create_WithNullConnectionAndBucket_UsesPlaceholders()
+    {
+        File.WriteAllText(Path.Combine(_directory.FullName, Settings), """
+            {
+              "ConnectionStrings": { "StorePostgreSql": null },
+              "Store": { "S3Storage": { "BucketName": null, "AccessKey": null } }
+            }
+            """);
+
+        var configuration = OfflineConfiguration.Create(Host, _overrides);
+
+        configuration[Database].ShouldNotBeNullOrWhiteSpace();
+        configuration[Bucket].ShouldNotBeNullOrWhiteSpace();
+        configuration["Store:S3Storage:AccessKey"].ShouldBeNull();
+    }
+
     [Fact(DisplayName = "Explicit settings override defaults without mutating the caller's configuration")]
     public void Create_WithOverrides_PreservesExplicitValues()
     {

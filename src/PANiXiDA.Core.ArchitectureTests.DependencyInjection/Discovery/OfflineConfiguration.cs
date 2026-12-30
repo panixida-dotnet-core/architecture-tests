@@ -47,7 +47,7 @@ internal static class OfflineConfiguration
             {
                 AddDefaults(property.Value, target);
             }
-            else if (property.Value.ValueKind == JsonValueKind.String)
+            else if (property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null)
             {
                 AddPlaceholder(target);
             }
