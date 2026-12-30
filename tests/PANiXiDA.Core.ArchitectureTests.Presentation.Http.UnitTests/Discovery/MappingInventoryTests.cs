@@ -43,6 +43,14 @@ public sealed class MappingInventoryTests
         }
     }
 
+    [Fact(DisplayName = "Compiled endpoints outside the inspected documents require no mappings")]
+    public void Bind_WithExcludedEndpoint_Passes()
+    {
+        var module = new PresentationModule("Sales.Presentation", [], []) { Endpoints = [typeof(MappingInventoryTests)] };
+
+        MappingInventory.Bind([], [module], [], []).ShouldBeEmpty();
+    }
+
     [Fact(DisplayName = "A compiled endpoint without a mapping is reported by name")]
     public void Bind_WithUnmappedEndpoint_Throws()
     {
