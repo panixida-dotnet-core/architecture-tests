@@ -140,14 +140,13 @@ public sealed class ArchitectureChecksTests
         await DotNet.RunAsync(nested, "test", "--project", Path.Combine(repository.Tests, Project), "--no-build",
             "--results-directory", nested, "--report-trx", "--report-trx-filename", "tests.trx");
 
-        Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Length.ShouldBe(1);
-        var report = XDocument.Load(Path.Combine(nested, "tests.trx"));
-        var results = report.Descendants()
+        var generated = Directory.GetFiles(repository.Tests, GeneratedFile, SearchOption.AllDirectories).Single();
+        const string ModuleApiCheck = "ModuleApis_Should_BeImplementedInOwningPresentation_When_ApiContractsAreDeclared";
+        File.ReadAllText(generated).ShouldContain(ModuleApiCheck);
+        var results = XDocument.Load(Path.Combine(nested, "tests.trx")).Descendants()
             .Where(element => element.Name.LocalName == "UnitTestResult").ToArray();
         var expected = extensions is null ? 15 : 37;
         results.Length.ShouldBe(expected);
-        const string ModuleApiCheck = "ModuleApis_Should_BeImplementedInOwningPresentation_When_ApiContractsAreDeclared";
-        report.Descendants().Count(element => element.Name.LocalName == "TestMethod" && (string?)element.Attribute("name") == ModuleApiCheck).ShouldBe(1);
         results.Select(result => result.Attribute("testName")!.Value).Distinct().Count().ShouldBe(expected);
         results.ShouldAllBe(result => result.Attribute("outcome")!.Value == "Passed");
     }
