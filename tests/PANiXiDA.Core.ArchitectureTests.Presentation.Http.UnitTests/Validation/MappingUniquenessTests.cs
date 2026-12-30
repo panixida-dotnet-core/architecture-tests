@@ -10,8 +10,8 @@ public sealed class MappingUniquenessTests
     [Fact(DisplayName = "A module without endpoints needs no mappings")]
     public void Validate_WithoutMappings_Passes()
     {
-        MappingUniqueness.Names([]);
-        MappingUniqueness.Routes([]);
+        Should.NotThrow(() => MappingUniqueness.Names([]));
+        Should.NotThrow(() => MappingUniqueness.Routes([]));
     }
 
     [Fact(DisplayName = "Names are case sensitive and global across versions, methods and modules")]
