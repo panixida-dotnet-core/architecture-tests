@@ -1,3 +1,4 @@
+using PANiXiDA.Core.ArchitectureTests.Discovery;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Aggregates;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Discovery;
 using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore.Schema;
@@ -26,7 +27,9 @@ public sealed class EntityFrameworkSuite
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(profile);
-        return new EntityFrameworkSuite(PersistenceModule.Discover(testDirectory, root, profile), options);
+        var modules = RuntimeModule.Discover(testDirectory, root, profile);
+        var configured = (EntityFrameworkOptions)options.WithHostSettings(modules[0].Projects);
+        return new EntityFrameworkSuite(PersistenceModule.Discover(modules), configured);
     }
 
     /// <summary>Requires exactly one registered repository per aggregate in the write feature root.</summary>

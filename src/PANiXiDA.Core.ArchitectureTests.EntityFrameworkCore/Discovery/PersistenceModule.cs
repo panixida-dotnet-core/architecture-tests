@@ -24,9 +24,9 @@ internal sealed record PersistenceModule(string Name, Assembly Domain, Assembly 
         .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IAggregateRoot).IsAssignableFrom(type))
         .OrderBy(type => type.FullName, StringComparer.Ordinal)];
 
-    internal static PersistenceModule[] Discover(string testDirectory, string root, string profile)
+    internal static PersistenceModule[] Discover(RuntimeModule[] modules)
     {
-        return [.. RuntimeModule.Discover(testDirectory, root, profile).Select(module =>
+        return [.. modules.Select(module =>
             new PersistenceModule(module.Name, module.Load(Layer.Domain), module.Load(Layer.Application), module.Load(Layer.Infrastructure))
             {
                 IsComplete = module.Projects.IsComplete(module.Name),

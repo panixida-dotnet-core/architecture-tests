@@ -17,14 +17,14 @@ public sealed class PersistenceModuleTests
         aggregates.ShouldBe([typeof(Customer), typeof(Order)]);
     }
 
-    private abstract class Root : IAggregateRoot
+    internal abstract class Root : IAggregateRoot
     {
         public IReadOnlyCollection<DomainEvent> GetDomainEvents() => throw new NotSupportedException();
 
         public void ClearDomainEvents() => throw new NotSupportedException();
     }
 
-    private sealed class Order : Root;
+    internal sealed class Order : Root;
 
-    private sealed class Customer : Root;
+    internal sealed class Customer : Root;
 }

@@ -57,8 +57,8 @@ internal static class PersistenceConsumer
                 {
                     public static void AddInfrastructure(IServiceCollection services, IConfiguration config)
                     {
-                        services.AddDbContext<OrdersReadDbContext>(builder => builder.UseNpgsql(config["Database"]));
-                        services.AddDbContext<OrdersWriteDbContext>(builder => builder.UseNpgsql(config["Database"]));
+                        services.AddDbContext<OrdersReadDbContext>(builder => builder.UseNpgsql(config.GetConnectionString("StorePostgreSql")));
+                        services.AddDbContext<OrdersWriteDbContext>(builder => builder.UseNpgsql(config.GetConnectionString("StorePostgreSql")));
                         services.AddScoped<IOrdersReadRepository, OrdersReadRepository>();
                         services.AddScoped<OrdersRepository>();
                     }
@@ -86,28 +86,18 @@ internal static class PersistenceConsumer
             {
                 public static void AddInfrastructure(IServiceCollection services, IConfiguration config)
                 {
-                    if (config["Database"] is null) throw new System.InvalidOperationException();
+                    if (config["Shipping:S3Storage:BucketName"] != "architecture-tests"
+                        || config.GetConnectionString("StorePostgreSql") is null)
+                    {
+                        throw new System.InvalidOperationException();
+                    }
                 }
             }
             """);
-        File.WriteAllText(Path.Combine(repository.Tests, "Settings.cs"), """
-            using PANiXiDA.Core.ArchitectureTests.DependencyInjection;
-            using PANiXiDA.Core.ArchitectureTests.EntityFrameworkCore;
-            namespace PANiXiDA.Core.ArchitectureTests.Generated;
-            public sealed partial class DependencyInjectionChecks
+        File.WriteAllText(Path.Combine(repository.Host, "appsettings.json"), """
             {
-                static partial void Configure(DependencyInjectionOptions options)
-                {
-                    options.Configuration["Database"] = "Host=localhost;Database=sample";
-                }
-            }
-            public sealed partial class EntityFrameworkChecks
-            {
-                static partial void Configure(EntityFrameworkOptions options)
-                {
-                    options.RequireDefaultSorting = true;
-                    options.Configuration["Database"] = "Host=localhost;Database=sample";
-                }
+              "ConnectionStrings": { "StorePostgreSql": "unused" },
+              "Shipping": { "S3Storage": { "BucketName": "unused" } }
             }
             """);
     }

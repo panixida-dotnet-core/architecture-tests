@@ -48,7 +48,7 @@ public sealed partial class EntityFrameworkChecks
     [Fact(DisplayName = "Read model sorting should be nonempty when default sorting is declared")]
     public void ReadModelSorting_Should_BeNonempty_When_DefaultSortingIsDeclared()
     {
-        Assert.SkipUnless(Options.Value.RequireDefaultSorting, "Set RequireDefaultSorting to enforce nonempty defaults.");
+        Assert.SkipUnless(Options.Value.RequireDefaultSorting, "Nonempty default sorting is disabled for this test project.");
         Suite.Value.ValidateDefaultSorting();
     }
 
